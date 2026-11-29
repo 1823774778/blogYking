@@ -53,7 +53,7 @@ public class TagService {
         }
         legacy.forEach(tag -> tag.setColor(BLUE_DEFAULT_COLOR));
         tagRepository.saveAll(legacy);
-        log.info("已将 {} 个旧默认绿色标签迁移为 1.10 蓝色", legacy.size());
+        log.debug("已将 {} 个旧默认标签色迁移到当前主题色", legacy.size());
     }
 
     public List<TagAdminView> adminList() {

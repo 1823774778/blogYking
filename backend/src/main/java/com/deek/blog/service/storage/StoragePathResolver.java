@@ -55,7 +55,7 @@ public class StoragePathResolver {
         } catch (Exception e) {
             throw new IllegalStateException("无法创建本地存储目录: " + root, e);
         }
-        log.info("本地存储目录：{}，旧目录：{}", root, legacyRoot == null ? "无" : legacyRoot);
+        log.debug("本地存储目录：{}，旧目录：{}", root, legacyRoot == null ? "无" : legacyRoot);
     }
 
     public Path root() {

@@ -125,7 +125,7 @@ public class OtaService {
         reconcileAfterStartup();
         pruneOldFiles();
         cleanupPendingIfMissing();
-        log.info("OTA 状态：mode={}, canAutoUpdate={}, jar={}", mode, canAutoUpdate(), jarPath);
+        log.debug("OTA 状态：mode={}, canAutoUpdate={}, jar={}", mode, canAutoUpdate(), jarPath);
     }
 
     public String getInstanceId() {

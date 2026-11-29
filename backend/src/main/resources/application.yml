@@ -8,6 +8,9 @@ server:
 spring:
   application:
     name: deek-blog
+  main:
+    banner-mode: off
+    log-startup-info: false
   mvc:
     # 音频代理使用流式响应，不能按普通接口的短超时中断长音频
     async:
@@ -102,7 +105,12 @@ mybatis:
     jdbc-type-for-null: "NULL"
 
 logging:
+  pattern:
+    console: "%d{MM-dd HH:mm:ss}  %-5level  %logger{0}  |  %msg%n"
   level:
-    root: info
+    root: warn
     com.deek.blog: info
     org.hibernate.SQL: warn
+    org.springframework: warn
+    org.apache.catalina: warn
+    com.zaxxer.hikari: warn

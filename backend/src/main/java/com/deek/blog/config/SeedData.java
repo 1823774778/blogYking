@@ -45,7 +45,7 @@ public class SeedData implements ApplicationRunner {
             return;
         }
         if (bootstrapUsername.isBlank() || bootstrapEmail.isBlank() || bootstrapPasswordHash.isBlank()) {
-            log.info("数据库为空，尚未创建管理员：请打开站点完成首次初始化");
+            log.debug("数据库为空，尚未创建管理员：请打开站点完成首次初始化");
             return;
         }
         User admin = new User();
@@ -58,6 +58,6 @@ public class SeedData implements ApplicationRunner {
         admin.setBio("写字的人，偶尔写代码。");
         userRepository.save(admin);
         demoDataService.seedPosts(admin);
-        log.info("已按初始化配置创建管理员：{}", admin.getUsername());
+        log.debug("已按初始化配置创建管理员：{}", admin.getUsername());
     }
 }

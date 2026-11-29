@@ -80,7 +80,7 @@ public class AboutArticleSeed implements ApplicationRunner {
                 .findFirst()
                 .orElse(null);
         if (author == null) {
-            log.info("没有启用的管理员，暂不创建关于本站文章");
+            log.debug("没有启用的管理员，暂不创建关于本站文章");
             return;
         }
         Post post = new Post();
@@ -102,6 +102,6 @@ public class AboutArticleSeed implements ApplicationRunner {
         post.setUpdatedAt(now);
         postRepository.save(post);
         tagService.ensureTags(post.getTags());
-        log.info("已创建关于本站文章：/post/{}", post.getId());
+        log.debug("已创建关于本站文章：/post/{}", post.getId());
     }
 }

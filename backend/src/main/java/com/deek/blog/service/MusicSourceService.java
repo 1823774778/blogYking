@@ -2159,7 +2159,7 @@ public class MusicSourceService {
                 if (keep.equals(script.getFileName().toString())) continue;
                 try {
                     Files.deleteIfExists(script);
-                    log.info("已清理历史音源脚本：{}", script.getFileName());
+                    log.debug("已清理历史音源脚本：{}", script.getFileName());
                 } catch (IOException e) {
                     log.warn("清理历史音源脚本失败 {}: {}", script.getFileName(), e.getMessage());
                 }
