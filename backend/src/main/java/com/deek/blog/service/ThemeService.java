@@ -1,0 +1,469 @@
+package com.deek.blog.service;
+
+import com.deek.blog.common.BizException;
+import com.deek.blog.dto.ThemeDtos.ThemeDetail;
+import com.deek.blog.dto.ThemeDtos.ThemeGroup;
+import com.deek.blog.dto.ThemeDtos.ThemeList;
+import com.deek.blog.dto.ThemeDtos.ThemeSummary;
+import com.deek.blog.entity.BlogTheme;
+import com.deek.blog.repository.BlogThemeRepository;
+import com.deek.blog.service.storage.StoragePathResolver;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Comparator;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+@Service
+public class ThemeService {
+
+    private static final Logger log = LoggerFactory.getLogger(ThemeService.class);
+    private static final long MAX_THEME_PACKAGE = 32L * 1024 * 1024;
+    private static final long MAX_META_FILE = 4L * 1024 * 1024;
+    private static final long MAX_PREVIEW_FILE = 8L * 1024 * 1024;
+    private static final Set<String> IMAGE_EXTENSIONS = Set.of("jpg", "jpeg", "png", "webp", "gif", "avif");
+    private static final String BUILTIN_THEME_ID = "theme-mochi";
+
+    private final BlogThemeRepository repository;
+    private final ThemePackageParser packageParser;
+    private final StoragePathResolver storagePaths;
+    private final ObjectMapper objectMapper;
+
+    public ThemeService(BlogThemeRepository repository, ThemePackageParser packageParser,
+                        StoragePathResolver storagePaths, ObjectMapper objectMapper) {
+        this.repository = repository;
+        this.packageParser = packageParser;
+        this.storagePaths = storagePaths;
+        this.objectMapper = objectMapper;
+    }
+
+    @PostConstruct
+    public void init() {
+        try {
+            ensureBuiltinMochi();
+        } catch (Exception e) {
+            log.error("初始化内置 Mochi 主题失败", e);
+        }
+    }
+
+    public ThemeList list() {
+        List<BlogTheme> themes = repository.findAllByOrderByActiveDescInstalledAtDesc();
+        List<ThemeSummary> summaries = themes.stream().map(this::summary).toList();
+        int active = (int) summaries.stream().filter(ThemeSummary::active).count();
+        return new ThemeList(summaries, active, summaries.size() - active);
+    }
+
+    public ThemeDetail detail(String id) {
+        BlogTheme theme = require(id);
+        return new ThemeDetail(summary(theme), readGroups(theme), readMap(theme.getSettingsJson()),
+                readMap(theme.getManifestJson()));
+    }
+
+    public ThemeSummary activate(String id) {
+        BlogTheme target = require(id);
+        if (!target.isRenderable()) {
+            throw new BizException("这个主题包是 Halo 模板主题，当前博客运行时还没有它的模板适配层，暂时不能启用。Mochi 已内置适配。");
+        }
+        List<BlogTheme> all = repository.findAll();
+        for (BlogTheme theme : all) {
+            theme.setActive(target.getId().equals(theme.getId()));
+            theme.setUpdatedAt(LocalDateTime.now());
+            repository.save(theme);
+        }
+        return summary(repository.findById(id).orElse(target));
+    }
+
+    public ThemeSummary importPackage(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BizException("请选择主题 zip 包");
+        }
+        if (file.getSize() > MAX_THEME_PACKAGE) {
+            throw new BizException("主题包不能超过 32MB");
+        }
+        String filename = file.getOriginalFilename() == null ? "theme.zip" : file.getOriginalFilename();
+        if (!filename.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+            throw new BizException("只支持 .zip 主题包");
+        }
+        try {
+            PackageContent content = readPackage(file);
+            ThemePackageParser.ParsedManifest manifest = packageParser.parseManifest(
+                    content.manifestText, content.fallbackId, filename);
+            ThemePackageParser.ParsedSettings settings = content.settingsText == null
+                    ? new ThemePackageParser.ParsedSettings(List.of(), new LinkedHashMap<>())
+                    : packageParser.parseSettings(content.settingsText);
+
+            BlogTheme theme = repository.findById(manifest.id()).orElseGet(BlogTheme::new);
+            boolean existing = theme.getId() != null;
+            theme.setId(manifest.id());
+            theme.setName(manifest.name());
+            theme.setVersion(manifest.version());
+            theme.setAuthor(manifest.author());
+            theme.setAuthorUrl(manifest.authorUrl());
+            theme.setDescription(manifest.description());
+            theme.setHomepage(manifest.homepage());
+            theme.setRepository(manifest.repository());
+            theme.setIssues(manifest.issues());
+            theme.setLicense(manifest.license());
+            theme.setRequiresVersion(manifest.requiresVersion());
+            if (!existing || !"builtin".equals(theme.getSource())) {
+                theme.setSource("halo-zip");
+            }
+            theme.setRenderable(BUILTIN_THEME_ID.equals(manifest.id()));
+            theme.setPackageName(filename);
+            if (!existing) {
+                theme.setInstalledAt(LocalDateTime.now());
+                theme.setActive(false);
+            }
+
+            Path dir = ensureThemeDir(manifest.id());
+            theme.setStoragePath(dir.toString());
+
+            if (content.preview != null) {
+                String ext = imageExtension(content.previewName);
+                Path preview = dir.resolve("preview." + ext);
+                Files.write(preview, content.preview);
+                theme.setPreviewUrl("/uploads/themes/" + manifest.id() + "/preview." + ext);
+            }
+            if (content.logo != null) {
+                String ext = imageExtension(content.logoName);
+                Path logo = dir.resolve("logo." + ext);
+                Files.write(logo, content.logo);
+                theme.setLogoUrl("/uploads/themes/" + manifest.id() + "/logo." + ext);
+            }
+            try (InputStream in = file.getInputStream()) {
+                Files.copy(in, dir.resolve("package.zip"), StandardCopyOption.REPLACE_EXISTING);
+            }
+
+            theme.setManifestJson(objectMapper.writeValueAsString(manifest.raw()));
+            theme.setSettingsSchemaJson(objectMapper.writeValueAsString(settings.groups()));
+
+            Map<String, Object> mergedSettings = new LinkedHashMap<>(settings.defaults());
+            if (existing) {
+                mergedSettings.putAll(readMap(theme.getSettingsJson()));
+            }
+            theme.setSettingsJson(objectMapper.writeValueAsString(mergedSettings));
+            theme.setUpdatedAt(LocalDateTime.now());
+            repository.save(theme);
+            return summary(theme);
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("导入主题包失败: {}", e.getMessage());
+            throw new BizException("主题包解析失败：" + e.getMessage());
+        }
+    }
+
+    @Transactional
+    public ThemeDetail updateSettings(String id, Map<String, Object> values) {
+        BlogTheme theme = require(id);
+        Map<String, Object> merged = readMap(theme.getSettingsJson());
+        if (values != null) {
+            for (Map.Entry<String, Object> entry : values.entrySet()) {
+                if (entry.getKey() != null && !entry.getKey().isBlank()) {
+                    merged.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+        theme.setSettingsJson(writeJson(merged));
+        theme.setUpdatedAt(LocalDateTime.now());
+        repository.save(theme);
+        return detail(id);
+    }
+
+    @Transactional
+    public void delete(String id) {
+        BlogTheme theme = require(id);
+        if (theme.isActive()) {
+            throw new BizException("正在使用的主题不能删除");
+        }
+        if ("builtin".equals(theme.getSource())) {
+            throw new BizException("内置主题不能删除");
+        }
+        repository.delete(theme);
+        Path dir = theme.getStoragePath() == null || theme.getStoragePath().isBlank()
+                ? null : Path.of(theme.getStoragePath());
+        if (dir != null && Files.exists(dir)) {
+            try (var walk = Files.walk(dir)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                    try {
+                        Files.deleteIfExists(path);
+                    } catch (IOException ignored) {
+                        // 删除失败不影响主题记录移除
+                    }
+                });
+            } catch (IOException ignored) {
+                // 目录清理失败不影响主题记录移除
+            }
+        }
+    }
+
+    public Map<String, Object> publicTheme() {
+        BlogTheme theme = repository.findFirstByActiveTrue().orElse(null);
+        if (theme == null) {
+            theme = repository.findById(BUILTIN_THEME_ID).orElse(null);
+        }
+        if (theme == null) {
+            return Map.of("id", BUILTIN_THEME_ID, "name", "Mochi", "settings", Map.of());
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("id", theme.getId());
+        result.put("name", theme.getName());
+        result.put("description", theme.getDescription());
+        result.put("previewUrl", theme.getPreviewUrl());
+        result.put("logoUrl", theme.getLogoUrl());
+        result.put("settings", readMap(theme.getSettingsJson()));
+        return result;
+    }
+
+    public Map<String, Object> settingValue(String key) {
+        return readMap(repository.findFirstByActiveTrue()
+                .map(BlogTheme::getSettingsJson)
+                .orElse(null));
+    }
+
+    private void ensureBuiltinMochi() throws IOException {
+        String manifestText = readResource("theme-presets/theme-mochi/theme.yaml");
+        String settingsText = readResource("theme-presets/theme-mochi/settings.yaml");
+        ThemePackageParser.ParsedManifest manifest = packageParser.parseManifest(manifestText,
+                BUILTIN_THEME_ID, "theme-mochi-1.0.0.zip");
+        ThemePackageParser.ParsedSettings settings = packageParser.parseSettings(settingsText);
+
+        Path dir = ensureThemeDir(BUILTIN_THEME_ID);
+        Path preview = dir.resolve("preview.jpg");
+        Path logo = dir.resolve("logo.webp");
+        copyResource("theme-presets/theme-mochi/preview.jpg", preview);
+        copyResource("theme-presets/theme-mochi/logo.webp", logo);
+
+        BlogTheme theme = repository.findById(BUILTIN_THEME_ID).orElseGet(BlogTheme::new);
+        boolean fresh = theme.getId() == null;
+        theme.setId(BUILTIN_THEME_ID);
+        theme.setName(manifest.name());
+        theme.setVersion(manifest.version());
+        theme.setAuthor(manifest.author());
+        theme.setAuthorUrl(manifest.authorUrl());
+        theme.setDescription(manifest.description());
+        theme.setHomepage(manifest.homepage());
+        theme.setRepository(manifest.repository());
+        theme.setIssues(manifest.issues());
+        theme.setLicense(manifest.license());
+        theme.setRequiresVersion(manifest.requiresVersion());
+        theme.setPreviewUrl("/uploads/themes/" + BUILTIN_THEME_ID + "/preview.jpg");
+        theme.setLogoUrl("/uploads/themes/" + BUILTIN_THEME_ID + "/logo.webp");
+        theme.setStoragePath(dir.toString());
+        theme.setPackageName("theme-mochi-1.0.0.zip");
+        theme.setSource("builtin");
+        theme.setRenderable(true);
+        theme.setManifestJson(objectMapper.writeValueAsString(manifest.raw()));
+        theme.setSettingsSchemaJson(objectMapper.writeValueAsString(settings.groups()));
+
+        Map<String, Object> values = new LinkedHashMap<>(settings.defaults());
+        if (!fresh) {
+            values.putAll(readMap(theme.getSettingsJson()));
+        }
+        theme.setSettingsJson(objectMapper.writeValueAsString(values));
+        if (fresh) {
+            theme.setInstalledAt(LocalDateTime.now());
+        }
+        if (repository.findFirstByActiveTrue().isEmpty()) {
+            theme.setActive(true);
+        }
+        theme.setUpdatedAt(LocalDateTime.now());
+        repository.save(theme);
+    }
+
+    private PackageContent readPackage(MultipartFile file) throws IOException {
+        String manifestText = null;
+        String settingsText = null;
+        byte[] preview = null;
+        String previewName = null;
+        int previewRank = 99;
+        byte[] logo = null;
+        String logoName = null;
+        String fallbackId = file.getOriginalFilename() == null ? "imported-theme"
+                : file.getOriginalFilename().replaceAll("(?i)\\.zip$", "")
+                .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9-]+", "-")
+                .replaceAll("^-+|-+$", "");
+
+        try (ZipInputStream zip = new ZipInputStream(file.getInputStream(), StandardCharsets.UTF_8)) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                if (entry.isDirectory()) continue;
+                String name = entry.getName().replace('\\', '/');
+                if (name.contains("..")) continue;
+                String lower = name.toLowerCase(Locale.ROOT);
+                if ((lower.equals("theme.yaml") || lower.endsWith("/theme.yaml")
+                        || lower.equals("theme.json") || lower.endsWith("/theme.json"))
+                        && manifestText == null) {
+                    manifestText = new String(readLimited(zip, MAX_META_FILE), StandardCharsets.UTF_8);
+                    continue;
+                }
+                if ((lower.equals("settings.yaml") || lower.endsWith("/settings.yaml")
+                        || lower.equals("settings.json") || lower.endsWith("/settings.json"))
+                        && settingsText == null) {
+                    settingsText = new String(readLimited(zip, MAX_META_FILE), StandardCharsets.UTF_8);
+                    continue;
+                }
+                if (isImage(lower)) {
+                    int rank = previewRank(lower);
+                    if (rank < previewRank) {
+                        byte[] bytes = readLimited(zip, MAX_PREVIEW_FILE);
+                        if (bytes.length > 0) {
+                            preview = bytes;
+                            previewName = name;
+                            previewRank = rank;
+                        }
+                        continue;
+                    }
+                    if (lower.contains("logo") && logo == null) {
+                        byte[] bytes = readLimited(zip, MAX_PREVIEW_FILE);
+                        if (bytes.length > 0) {
+                            logo = bytes;
+                            logoName = name;
+                        }
+                        continue;
+                    }
+                }
+                // 不把主题模板写入运行目录；元数据、预览和 zip 归档足够主题管理使用。
+                drain(zip);
+            }
+        }
+        if (manifestText == null) {
+            throw new BizException("主题包缺少 theme.yaml 清单文件");
+        }
+        return new PackageContent(manifestText, settingsText, fallbackId, preview, previewName, logo, logoName);
+    }
+
+    private void drain(InputStream input) throws IOException {
+        byte[] buffer = new byte[8192];
+        while (input.read(buffer) != -1) {
+            // 跳过未使用的主题资源。
+        }
+    }
+
+    private byte[] readLimited(ZipInputStream input, long limit) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        long total = 0;
+        int read;
+        while ((read = input.read(buffer)) != -1) {
+            total += read;
+            if (total > limit) throw new BizException("主题包中的清单或预览图片过大");
+            out.write(buffer, 0, read);
+        }
+        return out.toByteArray();
+    }
+
+    private boolean isImage(String lower) {
+        for (String ext : IMAGE_EXTENSIONS) {
+            if (lower.endsWith("." + ext)) return true;
+        }
+        return false;
+    }
+
+    private int previewRank(String lower) {
+        if (lower.contains("mochi-preview") || lower.endsWith("/preview.jpg") || lower.endsWith("preview.png")
+                || lower.endsWith("preview.webp") || lower.contains("/preview.")) return 0;
+        if (lower.contains("screenshot")) return 1;
+        if (lower.contains("preview")) return 2;
+        if (lower.contains("cover")) return 4;
+        return 99;
+    }
+
+    private String imageExtension(String name) {
+        int dot = name == null ? -1 : name.lastIndexOf('.');
+        String ext = dot >= 0 ? name.substring(dot + 1).toLowerCase(Locale.ROOT) : "jpg";
+        return IMAGE_EXTENSIONS.contains(ext) ? ext : "jpg";
+    }
+
+    private Path ensureThemeDir(String id) throws IOException {
+        Path base = storagePaths.root().resolve("themes").toAbsolutePath().normalize();
+        Path dir = base.resolve(id).toAbsolutePath().normalize();
+        if (!dir.startsWith(base)) throw new BizException("主题目录不合法");
+        Files.createDirectories(dir);
+        return dir;
+    }
+
+    private String readResource(String path) throws IOException {
+        try (InputStream in = new ClassPathResource(path).getInputStream()) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private void copyResource(String path, Path target) throws IOException {
+        Files.createDirectories(target.getParent());
+        try (InputStream in = new ClassPathResource(path).getInputStream()) {
+            Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private BlogTheme require(String id) {
+        return repository.findById(id)
+                .orElseThrow(() -> BizException.notFound("主题不存在或已删除"));
+    }
+
+    private ThemeSummary summary(BlogTheme theme) {
+        return new ThemeSummary(theme.getId(), theme.getName(), theme.getVersion(), theme.getAuthor(),
+                theme.getAuthorUrl(), theme.getDescription(), theme.getHomepage(), theme.getRepository(),
+                theme.getIssues(), theme.getLicense(), theme.getRequiresVersion(), theme.getPreviewUrl(),
+                theme.getLogoUrl(), theme.getStoragePath(), theme.getPackageName(), theme.getSource(),
+                theme.isRenderable(), theme.isActive(), theme.getInstalledAt(), theme.getUpdatedAt());
+    }
+
+    private List<ThemeGroup> readGroups(BlogTheme theme) {
+        return readList(theme.getSettingsSchemaJson());
+    }
+
+    private List<ThemeGroup> readList(String json) {
+        if (json == null || json.isBlank()) return List.of();
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {
+            });
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private Map<String, Object> readMap(String json) {
+        if (json == null || json.isBlank()) return new LinkedHashMap<>();
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {
+            });
+        } catch (Exception e) {
+            return new LinkedHashMap<>();
+        }
+    }
+
+    private String writeJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception e) {
+            throw new BizException("主题设置序列化失败");
+        }
+    }
+
+    private record PackageContent(String manifestText, String settingsText, String fallbackId,
+                                  byte[] preview, String previewName, byte[] logo, String logoName) {
+    }
+}

@@ -76,6 +76,7 @@ public class AdminPermissionFilter extends OncePerRequestFilter {
         if ("navigation".equals(first)) return "system:navigation";
         if ("notifications".equals(first)) return "system:notifications";
         if ("storage".equals(first)) return "system:storage";
+        if ("themes".equals(first)) return "system:settings";
         if ("music".equals(first)) return "system:site";
         if ("activity-notices".equals(first)) return "system:dashboard";
         if ("mail".equals(first) || "maintenance".equals(first)) return "system:settings";

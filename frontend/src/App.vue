@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import NavBar from './components/NavBar.vue'
 import SiteMusic from './components/SiteMusic.vue'
 import http from './api'
-import { state, applyTheme, isAdmin } from './state'
+import { state, applyTheme, applySiteTheme, isAdmin } from './state'
 
 const route = useRoute()
 const router = useRouter()
@@ -23,6 +23,15 @@ const showPublicChrome = computed(() =>
   && !maintenanceMode.value
 )
 const showFooter = computed(() => showPublicChrome.value)
+const themeSettings = computed(() => state.site.theme?.settings || {})
+const footerDescription = computed(() => themeSettings.value.footer_description || state.site.footer || '用文字抵抗遗忘')
+const showThemeSocial = computed(() => themeSettings.value.show_social !== false)
+const footerIcp = computed(() => themeSettings.value.icp_number || state.site.icp)
+const footerPolice = computed(() => themeSettings.value.police_number || state.site.policeRecord)
+const footerPoliceUrl = computed(() => themeSettings.value.police_url || 'https://beian.mps.gov.cn/')
+const footerLicense = computed(() => themeSettings.value.license_name)
+const footerLicenseUrl = computed(() => themeSettings.value.license_url)
+const footerStartYear = computed(() => Number(themeSettings.value.start_year) || year)
 
 function syncDocumentTitle() {
   const name = state.site?.siteName || '墨记'
@@ -44,6 +53,7 @@ watch(() => state.site.customHead, (html) => syncCustomHead(html), { immediate: 
 
 onMounted(async () => {
   applyTheme(state.theme)
+  applySiteTheme(state.site.theme)
 
   // 首次启动：还没有管理员时，所有页面都先引导到初始化向导
   try {
@@ -59,6 +69,7 @@ onMounted(async () => {
   try {
     const res = await http.get('/meta/site')
     state.site = { ...state.site, ...res.data }
+    applySiteTheme(state.site.theme)
     if (!state.setupRequired) {
       syncDocumentTitle()
     }
@@ -99,9 +110,9 @@ onMounted(async () => {
     <footer v-if="showFooter" class="footer ed-footer">
       <div class="shell ed-footer-inner">
         <div class="ed-footer-brand">
-          <div class="ed-footer-kicker">AN INDEPENDENT JOURNAL · EST. 2026</div>
+          <div class="ed-footer-kicker">MOCHI JOURNAL · EST. {{ footerStartYear }}</div>
           <div class="ed-footer-word">{{ state.site.siteName }}</div>
-          <p>{{ state.site.footer || '用文字抵抗遗忘' }}</p>
+          <p>{{ footerDescription }}</p>
         </div>
         <div class="ed-footer-column">
           <span class="ed-footer-label">浏览 / READ</span>
@@ -111,16 +122,17 @@ onMounted(async () => {
         </div>
         <div class="ed-footer-column">
           <span class="ed-footer-label">连接 / FOLLOW</span>
-          <a v-if="state.site.github" :href="state.site.github" target="_blank" rel="noopener">GitHub</a>
-          <a v-if="state.site.email" :href="'mailto:' + state.site.email">邮箱</a>
-          <a v-if="state.site.icp" href="https://beian.miit.gov.cn" target="_blank" rel="noopener">{{ state.site.icp }}</a>
-          <a v-if="state.site.policeRecord" href="https://beian.mps.gov.cn/" target="_blank" rel="noopener">{{ state.site.policeRecord }}</a>
+          <a v-if="showThemeSocial && state.site.github" :href="state.site.github" target="_blank" rel="noopener">GitHub</a>
+          <a v-if="showThemeSocial && state.site.email" :href="'mailto:' + state.site.email">邮箱</a>
+          <a v-if="footerLicense" :href="footerLicenseUrl || '#'" target="_blank" rel="noopener">{{ footerLicense }}</a>
+          <a v-if="footerIcp" href="https://beian.miit.gov.cn" target="_blank" rel="noopener">{{ footerIcp }}</a>
+          <a v-if="footerPolice" :href="footerPoliceUrl" target="_blank" rel="noopener">{{ footerPolice }}</a>
         </div>
       </div>
       <div class="shell ed-footer-bottom">
         <span>© {{ year }} {{ state.site.siteName }}</span>
         <span>ISSUE {{ String(new Date().getMonth() + 1).padStart(2, '0') }} / {{ year }}</span>
-        <span>用文字抵抗遗忘</span>
+        <span>{{ footerDescription }}</span>
       </div>
       <div v-if="state.site.customFooter" class="shell footer-custom" v-html="state.site.customFooter"></div>
     </footer>

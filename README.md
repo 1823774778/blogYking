@@ -1,6 +1,6 @@
 # 墨记 · 前后端分离个人博客
 
-一个可以直接 `java -jar` 跑起来的个人博客：Java 17+ / Spring Boot 4 + Vue 3，前端构建产物打进后端 jar，单文件部署。视觉采用「纸面编辑部」风格：暖纸底色、炭墨文字、单一朱红信号色，中文衬线大标题与非对称编辑网格；支持浅色、深色与跟随系统三种外观。
+一个可以直接 `java -jar` 跑起来的个人博客：Java 17+ / Spring Boot 4 + Vue 3，前端构建产物打进后端 jar，单文件部署。默认视觉为 Mochi 主题：白底、晴空蓝强调色、胶囊导航、圆角卡片与无衬线正文；内置主题管理可导入 Halo 风格 zip 主题包，主题设置分为七个标签页，支持七套强调色与深色模式。
 
 首次启动不再内置默认账号：打开站点会进入**初始化向导**，由你自己设置管理员账号，并按需填写 MySQL、Redis 连接信息。
 
@@ -54,22 +54,30 @@
 - 站点音乐：本地音频与 LX 音源两种互斥模式，音源地址 / 本地 `.js` 导入；平台名称与能力全部按当前音源动态生成，不再使用别名；歌单/排行榜共用同一个平台下拉，歌单详情按音源返回数量完整翻页读取，点击歌曲时按歌名与歌手自动切换可播放来源；播放器底部固定迷你播放胶囊与上一首/播放暂停/下一首控制，点击胶囊进入“正在播放”视图，内含跟随播放滚动、可点击跳转的动效歌词与只显示已播放曲目的播放列表；平台、视图、歌词/列表页签、歌单详情与音量刷新后保留；音量改为点击图标展开的竖音量条；搜索框内嵌搜索页，同源音频代理与全站悬浮播放器；多个同站点标签页共享第一个标签页的播放与队列历史；桌面端悬浮球悬停向左横向展开 248px 胶囊，封面圆球固定在右端，左侧显示播放/暂停按钮、歌名与作者，触屏端保持圆形点击打开，不再显示音质标签；站内搜索按当前音源声明的平台并行检索，结果标注来源平台并交错去重；QQ 公共接口只返回占位音频时会自动匹配其他平台同曲版本，找不到同曲时明确提示需要登录或会员授权；上传本地音源脚本后自动删除历史脚本，只保留最新一份，启动时也会清理旧文件
 
 **主题**
-- 纸面编辑部前台：暖纸、炭墨与单一朱红信号色，中文衬线大标题；满幅封面 Hero、非对称编辑精选、档案式文章行与深墨索引带
-- 文章详情为杂志式开篇 + 窄阅读栏 + 侧边目录；关于页为 colophon 版面；通知中心为档案台版面
-- 外观菜单提供「浅色 / 深色 / 系统」三种选项，系统选项会跟随操作系统自动切换
+- 主题管理：上传 Halo 2.x 风格 `.zip` 主题包，卡片区分「正在使用」与「未使用」，使用中的主题可进入七个标签页设置
+- 内置 Mochi 主题全站适配：个人 Hero、写作热力图、近期写作、文章阅读、关于页、通知中心、登录注册、个人中心与页脚
+- 七套强调色与深色模式；主题默认明暗只在用户未手动选择外观时生效
+- 其他 ZIP 主题可导入元数据、设置表单与预览图，但当前运行时只提供 Mochi 的模板适配层
 
-## 主题说明
+## 主题与主题管理
 
-- 前台皮肤：`frontend/src/editorial.css`，在 `main.js` 中于 `halo.css` 之后引入；所有规则限定在 `.public-ui` 下，不影响 `/admin` 后台。
-- 旧主题兼容：文件顶部通过 `html:has(.public-ui)` 重映射原有 `--paper`、`--ink`、`--accent` 等变量，通知中心、登录、个人页会继承新纸色与朱红，无需逐页改样式。
-- 主要页面：`views/Home.vue`、`views/PostDetail.vue`、`views/About.vue`、`components/PostCard.vue`、`components/NavBar.vue`、`App.vue` 页脚；`views/Notifications.vue` 由 `editorial.css` 中的 `.nt-*` 覆盖层统一为档案台版面。
-- 首页结构：满幅封面 Hero → 最新 / 热门与标签工具栏 → 编辑精选（主稿 + 双栏侧稿）→ 档案式文章行 → 深墨「索引与留白」信息带 → 统计数字。
-- 文章详情：杂志式 opener、16:9 全幅封面与 FIG 图注、204px 侧边目录 + 780px 窄阅读栏、衬线正文、H2 顶线分节、朱红引用线与深墨代码块。
-- 关于页：左侧 colophon 栏（联系 / 数字），右侧衬线正文、首字下沉与 END 标记。
-- 设计变量：`--ed-paper`、`--ed-paper-2`、`--ed-paper-3`、`--ed-ink`、`--ed-ink-2`、`--ed-muted`、`--ed-line`、`--ed-line-strong`、`--ed-signal`、`--ed-signal-deep`、`--ed-on-signal`、`--ed-night`；深色主题在 `html[data-theme="dark"]:has(.public-ui)` 块中覆盖。
-- 字体：`--ed-serif`（Iowan / Palatino / Source Han Serif / Songti 系统栈）、`--ed-sans`（HarmonyOS Sans / PingFang）、`--ed-mono`（JetBrains Mono 系统栈）。
-- 封面映射：`frontend/src/covers.js` 按标签匹配 `editorial-*.webp`，Hero 固定使用 `editorial-journals` 保持暗场对比；未命中时回退旧 `cover-*` 资源。
-- 响应式断点：1180 / 1024 / 900 / 760 / 420px，集中在 `editorial.css` 末尾的媒体查询；`prefers-reduced-motion` 下关闭封面缩放与过渡。
+### 内置 Mochi
+
+- 主题元数据与设置模板在 `backend/src/main/resources/theme-presets/theme-mochi/`，启动时由 `ThemeService` 自动注册；没有任何使用中主题时自动设为默认。
+- 前台皮肤在 `frontend/src/mochi.css`，于 `editorial.css` 之后引入；所有规则限定在 `.public-ui` 下，不影响 `/admin` 后台。
+- 字体：`Plus Jakarta Sans`（`frontend/src/assets/fonts/plus-jakarta-sans.woff2`）与 `JetBrains Mono`；中文回退到系统中无衬线字体。
+- 设计变量：`--mo-bg`、`--mo-panel`、`--mo-soft`、`--mo-grid`、`--mo-line`、`--mo-ink`、`--mo-ink-2`、`--mo-muted`、`--mo-accent`、`--mo-accent-hover`、`--mo-accent-soft`；深色值在 `html[data-theme="dark"]` 下覆盖。
+- 主要页面：`views/Home.vue` 为 Mochi 首页；`views/PostDetail.vue` 接入封面与元信息设置；`App.vue` 渲染页脚品牌与主题页脚字段；通知中心、登录注册、个人中心由 `mochi.css` 中的 `.nt-*`、`.auth-*` 与通用覆盖层统一。
+- 强调色由 `state.js` 的 `applySiteTheme` 写入 `data-site-theme` 与 CSS 变量；七套预设见 `ACCENT_PRESETS`。
+
+### ZIP 主题包
+
+- 入口：`/admin/themes`，权限 `system:settings`；上传只接受 `.zip`，上限 32MB。
+- 解析内容：`theme.yaml` 元数据、`settings.yaml` 的 `spec.forms`、预览图与 Logo；只处理标量字段，array/list/attachment/iconify 跳过。
+- 文件解压做路径穿越校验；元数据、设置与图片分别限制大小；同 ID 重导入保留已保存设置和启用状态。
+- 主题与文件存于 `blog_themes` 表与 `local-storage/themes/<id>`；预览地址 `/uploads/themes/<id>/preview.*`。
+- 运行时边界：当前博客不执行 Halo 的 Thymeleaf 模板，只有 Mochi 有原生适配层，其他主题 `renderable=false`，可导入查看但不能启用。
+- 设置页固定为七个标签：详情、全局设置、导航、博客列表、文章阅读、个人主页、页脚；同名设置字段自动按「分组_字段」去重。
 
 ## 技术栈
 
@@ -102,20 +110,22 @@ personal-blog/
 │       │   ├── config/      # 安全、静态资源、启动提示、空库播种
 │       │   ├── controller/  # 认证、文章、评论、个人、后台、元信息、系统、初始化
 │       │   ├── dto/         # 请求/响应模型（含 SetupDtos）
-│       │   ├── entity/      # User / Post / Comment / PostLike / PostFavorite / ResetToken / SiteConfig
+│       │   ├── entity/      # User / Post / Comment / PostLike / PostFavorite / ResetToken / SiteConfig / BlogTheme
 │       │   ├── repository/
 │       │   ├── security/    # JWT 工具、过滤器、当前用户
-│       │   └── service/     # 业务、DemoDataService、SetupService
+│       │   └── service/     # 业务、DemoDataService、SetupService、ThemeService、ThemePackageParser
 │       └── resources/
 │           ├── application.yml
 │           ├── application-mysql.yml
+│           ├── theme-presets/ # 内置 Mochi 主题元数据、设置模板与预览图
 │           └── static/      # 前端构建产物（已生成）
 └── frontend/
     ├── package.json
     ├── vite.config.js
     └── src/
-        ├── theme.css        # 默认简约主题与外观变量（在 style.css 之后引入）
-        ├── assets/          # 横幅、头像、文章封面等原创 WebP 素材
+        ├── theme.css        # 外观变量与旧版主题基线
+        ├── mochi.css        # Mochi 全站皮肤（在 editorial.css 之后引入）
+        ├── assets/          # 横幅、头像、文章封面、主题字体等素材
         └── views/           # 页面、组件、样式（含 views/Setup.vue）
 ```
 
@@ -593,6 +603,17 @@ GH_REPO=1823774778/blogYking \
 | DELETE | `/api/admin/storage/files` | 删除本地文件，参数 `path`（兼容旧 `name`） |
 | POST | `/api/admin/storage/test` | 测试当前线上存储连接 |
 | POST | `/api/admin/mail/test` | SMTP 测试 |
+
+**主题管理（管理员）**
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/admin/themes` | 主题列表，返回 `themes/activeCount/inactiveCount` |
+| GET | `/api/admin/themes/{id}` | 主题详情、设置分组、设置值与 manifest |
+| POST | `/api/admin/themes/import` | 上传 zip，multipart 字段 `file` |
+| POST | `/api/admin/themes/{id}/activate` | 启用主题；无适配层时 400 |
+| PUT | `/api/admin/themes/{id}/settings` | 保存扁平键值设置 |
+| DELETE | `/api/admin/themes/{id}` | 删除未使用主题并清理文件目录 |
 
 ## 安全清单
 

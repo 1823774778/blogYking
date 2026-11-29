@@ -104,6 +104,18 @@ const routes = [
       },
       { path: 'roles', name: 'admin-roles', component: () => import('./views/admin/AdminRoles.vue'), meta: { title: '角色权限', permissions: ['system:roles'] } },
       { path: 'site-info', name: 'admin-site-info', component: () => import('./views/admin/AdminSiteInfo.vue'), meta: { title: '站点信息', permissions: ['system:site'] } },
+      {
+        path: 'themes',
+        name: 'admin-themes',
+        component: () => import('./views/admin/AdminThemes.vue'),
+        meta: { title: '主题管理', permissions: ['system:settings'] }
+      },
+      {
+        path: 'themes/:id',
+        name: 'admin-theme-detail',
+        component: () => import('./views/admin/AdminThemeDetail.vue'),
+        meta: { title: '主题设置', permissions: ['system:settings'] }
+      },
       { path: 'notifications', name: 'admin-notifications', component: () => import('./views/admin/AdminNotifications.vue'), meta: { title: '通知设置', permissions: ['system:notifications'] } },
       {
         path: 'storage',

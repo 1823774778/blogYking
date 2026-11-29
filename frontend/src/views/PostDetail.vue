@@ -27,6 +27,12 @@ const toc = computed(() => markdownHeadings(detail.value?.content))
 const author = computed(() => detail.value?.post?.authorName || '站长')
 const commentsEnabled = computed(() => String(state.site.commentEnabled ?? 'true') !== 'false')
 const coverSrc = computed(() => coverForPost(detail.value?.post, tags.value))
+const themeSettings = computed(() => state.site.theme?.settings || {})
+const showCover = computed(() => themeSettings.value.show_cover !== false)
+const metaEnabled = (key) => {
+  const list = themeSettings.value.meta
+  return !Array.isArray(list) || list.includes(key)
+}
 
 function updateProgress() {
   const root = document.documentElement
@@ -170,8 +176,12 @@ watch(
             <template v-else>{{ initialOf(author) }}</template>
           </span>
           <div class="ed-article-byline-copy">
-            <strong>{{ author }}</strong>
-            <span>{{ formatDate(detail.post.createdAt) }} · {{ formatCount(detail.post.views) }} 次阅读</span>
+            <strong v-if="metaEnabled('author')">{{ author }}</strong>
+            <span>
+              <template v-if="metaEnabled('date')">{{ formatDate(detail.post.createdAt) }}</template>
+              <template v-if="metaEnabled('date') && metaEnabled('visits')"> · </template>
+              <template v-if="metaEnabled('visits')">{{ formatCount(detail.post.views) }} 次阅读</template>
+            </span>
           </div>
           <div class="ff-article-actions">
             <button class="ff-action-btn" :class="{ on: detail.liked }" type="button" :disabled="toggling" @click="toggle('like')">
@@ -191,7 +201,7 @@ watch(
       </div>
     </header>
 
-    <figure class="ed-article-figure">
+    <figure v-if="coverSrc && showCover" class="ed-article-figure">
       <div class="ed-article-figure-inner">
         <img :src="coverSrc" :alt="detail.post.title" />
         <figcaption>
@@ -224,7 +234,7 @@ watch(
             <template v-else>{{ initialOf(author) }}</template>
           </span>
           <div>
-            <strong>{{ author }}</strong>
+            <strong v-if="metaEnabled('author')">{{ author }}</strong>
             <span>写于 {{ formatDate(detail.post.createdAt) }}</span>
           </div>
         </div>

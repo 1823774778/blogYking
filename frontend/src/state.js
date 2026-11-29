@@ -65,7 +65,12 @@ export const state = reactive({
     maintenanceEnabled: 'false',
     readOnlyMode: 'false',
     maintenanceMessage: '',
-    readOnlyMessage: ''
+    readOnlyMessage: '',
+    theme: {
+      id: 'theme-mochi',
+      name: 'Mochi',
+      settings: {}
+    }
   },
   theme: savedTheme === 'system' ? (systemTheme?.matches ? 'dark' : 'light') : savedTheme,
   themePreference: savedTheme,
@@ -98,6 +103,148 @@ export function clearAuth() {
 export function resolvedTheme(preference) {
   if (preference === 'system') return systemTheme?.matches ? 'dark' : 'light'
   return preference === 'dark' ? 'dark' : 'light'
+}
+
+
+const MOCHI_ACCENTS = {
+  mochi: {
+    light: ['#2563eb', '#064ce2', '#2563eb', '#2563eb14'],
+    dark: ['#70aefb', '#93c5fd', '#2563eb', '#70aefb1a'],
+    soft: '#f8fafc',
+    grid: '#f1f5f9',
+    border: '#e2e8f080'
+  },
+  purple: {
+    light: ['#7c3aed', '#6d28d9', '#7c3aed', '#7c3aed12'],
+    dark: ['#a78bfa', '#c4b5fd', '#7c3aed', '#a78bfa1a'],
+    soft: '#faf7ff',
+    grid: '#f4efff',
+    border: '#e2e8f080'
+  },
+  forest: {
+    light: ['#16a34a', '#116b32', '#16a34a', '#16a34a12'],
+    dark: ['#4ade80', '#86efac', '#16a34a', '#4ade801a'],
+    soft: '#f5fbf7',
+    grid: '#edf8f1',
+    border: '#e2e8f080'
+  },
+  rose: {
+    light: ['#dc2626', '#a61d1d', '#dc2626', '#dc262612'],
+    dark: ['#f87171', '#fca5a5', '#dc2626', '#f871711a'],
+    soft: '#fff7f7',
+    grid: '#fff0f0',
+    border: '#e2e8f080'
+  },
+  wheat: {
+    light: ['#c28303', '#b27703', '#c28303', '#c2830312'],
+    dark: ['#f3c84c', '#f9dc8a', '#c28303', '#f3c84c1a'],
+    soft: '#fffdf5',
+    grid: '#fff8e5',
+    border: '#e2e8f080'
+  },
+  sunset: {
+    light: ['#ea580c', '#9c3b08', '#ea580c', '#ea580c12'],
+    dark: ['#fb923c', '#fdba74', '#ea580c', '#fb923c1a'],
+    soft: '#fff9f5',
+    grid: '#fff1e7',
+    border: '#e2e8f080'
+  },
+  sakura: {
+    light: ['#db2777', '#a31d59', '#db2777', '#db277712'],
+    dark: ['#f472b6', '#f9a8d4', '#db2777', '#f472b61a'],
+    soft: '#fff7fb',
+    grid: '#fff0f7',
+    border: '#e2e8f080'
+  }
+}
+
+function validHex(value) {
+  return /^#[0-9a-f]{6}$/i.test(String(value || ''))
+}
+
+function mixHex(value, target, weight) {
+  if (!validHex(value) || !validHex(target)) return value
+  const parse = (hex) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16))
+  const first = parse(value)
+  const second = parse(target)
+  const channels = first.map((channel, index) => Math.round(channel * (1 - weight) + second[index] * weight))
+  return '#' + channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')
+}
+
+function accentFromSettings(settings, override) {
+  const choice = override || settings.accent_preset || 'mochi'
+  if (choice === 'custom' && validHex(settings.accent_light)) {
+    const light = settings.accent_light
+    const solid = light
+    return {
+      light: [light, mixHex(light, '#000000', 0.12), solid, `${light}18`],
+      dark: [
+        validHex(settings.accent_dark) ? settings.accent_dark : (settings.accent_preset_dark === 'custom' && validHex(settings.accent_dark) ? settings.accent_dark : light),
+        validHex(settings.accent_dark) ? mixHex(settings.accent_dark, '#ffffff', 0.12) : mixHex(light, '#ffffff', 0.2),
+        solid,
+        `${validHex(settings.accent_dark) ? settings.accent_dark : light}1a`
+      ],
+      soft: '#f8fafc',
+      grid: '#f1f5f9',
+      border: '#e2e8f080'
+    }
+  }
+  return MOCHI_ACCENTS[choice] || MOCHI_ACCENTS.mochi
+}
+
+function applyAccentVariables(theme, override) {
+  const settings = theme?.settings || {}
+  const preset = accentFromSettings(settings, override)
+  const root = document.documentElement
+  root.style.setProperty('--mo-accent', preset.light[0])
+  root.style.setProperty('--mo-accent-hover', preset.light[1])
+  root.style.setProperty('--mo-accent-solid', preset.light[2])
+  root.style.setProperty('--mo-accent-soft', preset.light[3])
+  root.style.setProperty('--mo-accent-dark', preset.dark[0])
+  root.style.setProperty('--mo-accent-dark-hover', preset.dark[1])
+  root.style.setProperty('--mo-accent-dark-solid', preset.dark[2])
+  root.style.setProperty('--mo-accent-dark-soft', preset.dark[3])
+  root.style.setProperty('--mo-soft-light', preset.soft)
+  root.style.setProperty('--mo-grid-light', preset.grid)
+  root.style.setProperty('--mo-border-light', preset.border)
+}
+
+export function applySiteTheme(theme) {
+  const source = theme && theme.id ? theme : { id: 'theme-mochi', settings: {} }
+  document.documentElement.dataset.siteTheme = source.id
+  const settings = source.settings || {}
+  const root = document.documentElement
+  root.dataset.moGrid = String(settings.grid_background !== false)
+  root.dataset.moMotion = settings.motion || 'full'
+  try {
+    if (!localStorage.getItem('blog_theme') && ['light', 'dark', 'system'].includes(settings.color_scheme)) {
+      state.themePreference = settings.color_scheme
+      state.theme = resolvedTheme(settings.color_scheme)
+      root.setAttribute('data-theme', state.theme)
+      root.setAttribute('data-theme-preference', state.themePreference)
+    }
+  } catch {
+    /* 浏览器禁读本地存储时保持系统偏好 */
+  }
+  root.style.setProperty('--mo-reading-size', settings.body_size === 'small' ? '15px' : settings.body_size === 'large' || settings.body_size === 'comfortable' ? '18px' : '16px')
+  let storedAccent = ''
+  try {
+    storedAccent = localStorage.getItem('mochi.accent-preset') || ''
+  } catch {
+    storedAccent = ''
+  }
+  applyAccentVariables(source, storedAccent || '')
+}
+
+export function applyPreviewAccent(choice) {
+  const source = state.site.theme || { settings: {} }
+  applyAccentVariables(source, choice)
+  try {
+    if (choice === 'default' || !choice) localStorage.removeItem('mochi.accent-preset')
+    else localStorage.setItem('mochi.accent-preset', choice)
+  } catch {
+    /* 浏览器禁写本地存储时仍然即时生效 */
+  }
 }
 
 export function applyTheme(preference) {

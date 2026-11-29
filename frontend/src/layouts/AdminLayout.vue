@@ -36,6 +36,7 @@ const sections = [
   { key: 'manage-storage', label: '存储管理', to: '/admin/manage/storage', icon: 'storage', permissions: ['system:storage'] },
   { key: 'roles', label: '角色权限', to: '/admin/roles', icon: 'roles', permissions: ['system:roles'] },
   { key: 'site-info', label: '站点信息', to: '/admin/site-info', icon: 'site', permissions: ['system:site'] },
+  { key: 'themes', label: '主题管理', to: '/admin/themes', icon: 'themes', permissions: ['system:settings'] },
   { key: 'notifications', label: '通知设置', to: '/admin/notifications', icon: 'notifications', permissions: ['system:notifications'] },
   { key: 'settings', label: '站点设置', to: '/admin/settings', icon: 'settings', permissions: ['system:settings'] }
 ]
@@ -82,7 +83,7 @@ const navGroups = computed(() => [
     label: '设置',
     hint: 'SETTINGS',
     icon: 'settings',
-    items: ['roles', 'site-info', 'notifications', 'settings']
+    items: ['themes', 'roles', 'site-info', 'notifications', 'settings']
       .map(sectionByKey)
       .filter(visibleSection)
   }
@@ -200,6 +201,7 @@ const currentSection = computed(() => {
   if (path.startsWith('/admin/users')) return sectionByKey('manage-users')
   if (path.startsWith('/admin/storage')) return sectionByKey('manage-storage')
   if (path.startsWith('/admin/site-info')) return sectionByKey('site-info')
+  if (path.startsWith('/admin/themes')) return sectionByKey('themes')
   if (path.startsWith('/admin/notifications')) return sectionByKey('notifications')
   if (path.startsWith('/admin/settings')) return sectionByKey('settings')
   return visibleSections.value[0] || sections[0]
