@@ -3508,6 +3508,16 @@
   flex-wrap: wrap;
 }
 
+.ota-cancel-action {
+  color: var(--adm-danger);
+  border-color: color-mix(in srgb, var(--adm-danger) 34%, var(--adm-line));
+}
+
+.ota-cancel-action:hover:not(:disabled) {
+  color: var(--adm-danger);
+  background: color-mix(in srgb, var(--adm-danger) 8%, transparent);
+}
+
 .ota-proxy-btn {
   gap: 6px;
 }

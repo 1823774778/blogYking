@@ -25,6 +25,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * GitHub Release 下载任务。进度写入数据库，后台切换路由或刷新页面后仍能接着轮询。
@@ -40,6 +42,7 @@ public class OtaDownloadService {
     private final OtaDownloadTaskRepository repository;
     private final OtaService otaService;
     private final SiteConfigService siteConfigService;
+    private final Map<String, DownloadControl> activeDownloads = new ConcurrentHashMap<>();
 
     public OtaDownloadService(OtaDownloadTaskRepository repository,
                               OtaService otaService,
@@ -102,10 +105,49 @@ public class OtaDownloadService {
         repository.save(task);
         pruneTasks();
 
+        DownloadControl control = new DownloadControl();
+        activeDownloads.put(task.getId(), control);
         Thread worker = new Thread(() -> runDownload(task, target, proxyPrefix,
-                release.jarAsset().size()), "ota-download-" + task.getId().substring(0, 8));
+                release.jarAsset().size(), control), "ota-download-" + task.getId().substring(0, 8));
+        control.worker = worker;
         worker.setDaemon(true);
         worker.start();
+        return view(task);
+    }
+
+    /** 取消正在进行的下载；下载线程负责把任务落成 CANCELLED 并清理临时文件。 */
+    public synchronized DownloadJobView cancel(String jobId) {
+        OtaDownloadTask task;
+        if (jobId == null || jobId.isBlank()) {
+            task = repository.findFirstByOrderByCreatedAtDesc();
+        } else {
+            task = repository.findById(jobId.trim()).orElse(null);
+        }
+        if (task == null || !"RUNNING".equals(task.getStatus())) {
+            throw new BizException("当前没有正在下载的任务");
+        }
+        DownloadControl control = activeDownloads.get(task.getId());
+        if (control == null) {
+            throw new BizException("下载任务已结束，无法取消");
+        }
+        synchronized (control) {
+            if (control.stageStarted) {
+                throw new BizException("下载已完成，正在校验，无法取消");
+            }
+            control.cancelled.set(true);
+        }
+        InputStream stream = control.stream;
+        if (stream != null) {
+            try {
+                stream.close();
+            } catch (IOException ignored) {
+            }
+        }
+        Thread worker = control.worker;
+        if (worker != null) {
+            worker.interrupt();
+        }
+        task.setMessage("正在取消下载…");
         return view(task);
     }
 
@@ -123,7 +165,7 @@ public class OtaDownloadService {
     public synchronized Map<String, Object> clearHistory() {
         OtaDownloadTask current = repository.findFirstByOrderByCreatedAtDesc();
         if (current != null && "RUNNING".equals(current.getStatus())) {
-            throw new BizException("下载任务正在进行，请等待完成或失败后再清理");
+            throw new BizException("下载任务正在进行，请等待完成、失败或取消后再清理");
         }
         long count = repository.count();
         repository.deleteAll();
@@ -141,9 +183,11 @@ public class OtaDownloadService {
         return result;
     }
 
-    private void runDownload(OtaDownloadTask task, URI target, String proxyPrefix, long expectedBytes) {
+    private void runDownload(OtaDownloadTask task, URI target, String proxyPrefix,
+                             long expectedBytes, DownloadControl control) {
         Path temp = null;
         try {
+            ensureNotCancelled(control);
             URI requestUri = proxiedUri(proxyPrefix, target);
             HttpClient client = HttpClient.newBuilder()
                     .connectTimeout(Duration.ofSeconds(12))
@@ -156,6 +200,7 @@ public class OtaDownloadService {
                     .header("User-Agent", "deek-blog-ota/1.1")
                     .GET().build();
             HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            ensureNotCancelled(control);
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new BizException("下载服务返回 HTTP " + response.statusCode());
             }
@@ -171,10 +216,17 @@ public class OtaDownloadService {
             temp = otaService.createDownloadPart("release-");
             long copied = 0;
             long lastSaved = System.currentTimeMillis();
-            try (InputStream in = response.body(); OutputStream out = Files.newOutputStream(temp)) {
+            InputStream in = response.body();
+            control.stream = in;
+            try (in; OutputStream out = Files.newOutputStream(temp)) {
                 byte[] buffer = new byte[8192];
                 int n;
-                while ((n = in.read(buffer)) > 0) {
+                while (true) {
+                    ensureNotCancelled(control);
+                    n = in.read(buffer);
+                    if (n <= 0) {
+                        break;
+                    }
                     copied += n;
                     if (copied > MAX_JAR_BYTES) {
                         throw new BizException("Release 中的 jar 超过 240MB");
@@ -182,6 +234,7 @@ public class OtaDownloadService {
                     out.write(buffer, 0, n);
                     long now = System.currentTimeMillis();
                     if (now - lastSaved >= 450) {
+                        ensureNotCancelled(control);
                         task.setDownloadedBytes(copied);
                         task.setUpdatedAt(LocalDateTime.now());
                         repository.save(task);
@@ -189,6 +242,8 @@ public class OtaDownloadService {
                     }
                 }
             }
+            control.stream = null;
+            ensureNotCancelled(control);
             if (copied <= 0) {
                 throw new BizException("下载得到空文件");
             }
@@ -198,6 +253,10 @@ public class OtaDownloadService {
             task.setUpdatedAt(LocalDateTime.now());
             repository.save(task);
 
+            synchronized (control) {
+                ensureNotCancelled(control);
+                control.stageStarted = true;
+            }
             OtaService.PendingInfo pending = otaService.stageDownloadedJar(
                     temp, task.getFileName(), copied,
                     "ROLLBACK".equals(task.getMode()) ? "回档下载" : "GitHub 在线下载");
@@ -213,12 +272,27 @@ public class OtaDownloadService {
             repository.save(task);
             log.info("OTA 下载任务完成：task={}, version={}, sha={}",
                     task.getId(), task.getVersion(), task.getSha256());
+        } catch (DownloadCancelledException e) {
+            markCancelled(task);
         } catch (BizException e) {
-            fail(task, e.getMessage());
+            if (control.cancelled.get()) {
+                markCancelled(task);
+            } else {
+                fail(task, e.getMessage());
+            }
         } catch (Exception e) {
-            log.warn("OTA 下载任务失败：{}", e.getMessage(), e);
-            fail(task, "下载失败：" + (e.getMessage() == null ? "未知错误" : e.getMessage()));
+            if (control.cancelled.get()) {
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                markCancelled(task);
+            } else {
+                log.warn("OTA 下载任务失败：{}", e.getMessage(), e);
+                fail(task, "下载失败：" + (e.getMessage() == null ? "未知错误" : e.getMessage()));
+            }
         } finally {
+            control.stream = null;
+            activeDownloads.remove(task.getId(), control);
             if (temp != null) {
                 try {
                     Files.deleteIfExists(temp);
@@ -226,6 +300,34 @@ public class OtaDownloadService {
                 }
             }
         }
+    }
+
+    private static void ensureNotCancelled(DownloadControl control) {
+        if (control.cancelled.get()) {
+            throw new DownloadCancelledException();
+        }
+    }
+
+    private void markCancelled(OtaDownloadTask task) {
+        if ("CANCELLED".equals(task.getStatus())) {
+            return;
+        }
+        task.setStatus("CANCELLED");
+        task.setMessage("已取消下载");
+        task.setUpdatedAt(LocalDateTime.now());
+        repository.save(task);
+        log.info("OTA 下载任务已取消：task={}, downloaded={}/{}",
+                task.getId(), task.getDownloadedBytes(), task.getTotalBytes());
+    }
+
+    private static final class DownloadCancelledException extends RuntimeException {
+    }
+
+    private static final class DownloadControl {
+        private final AtomicBoolean cancelled = new AtomicBoolean(false);
+        private volatile boolean stageStarted;
+        private volatile InputStream stream;
+        private volatile Thread worker;
     }
 
     private void fail(OtaDownloadTask task, String message) {

@@ -456,7 +456,7 @@ server {
 后台「站点更新」可以从 GitHub Release 下载，也可以从右上角「本地升级」上传手工构建的 jar：
 
 1. 页面读取最新与历史 Release；右上角显示「暂无更新」或「下载安装」。
-2. 点「下载安装」后，后端创建持久化下载任务，记录版本、总大小、已下载字节、状态与错误信息；页面按钮变为带进度的「下载 xx%」。
+2. 点「下载安装」后，后端创建持久化下载任务，记录版本、总大小、已下载字节、状态与错误信息；页面按钮变为带进度的「下载 xx%」，旁边出现「取消下载」。确认后立即中断连接、删除临时 `.part`，任务标记为 `CANCELLED`，可以重新发起下载。
 3. 下载任务写入 `ota_download_tasks` 表，切换路由或刷新页面会按任务 ID 重新接上进度；服务重启会把未完成任务标记为失败，避免留下假进度。
 4. 下载完成后复用上传校验逻辑：检查 Spring Boot 启动类、应用配置、文件完整性、SHA-256 与磁盘空间，通过后进入待安装区。
 5. 点「本地升级」可选择本机 `.jar`，显示文件大小与上传进度；校验通过后只进入待安装区，不会自动替换当前程序。本地上传与在线下载共用同一个待安装位置，新上传会替换旧包。
@@ -549,6 +549,7 @@ GH_REPO=1823774778/blogYking \
 | POST | `/api/admin/ota/upload` | 本地上传 `.jar` 并校验，进入待安装区 |
 | POST | `/api/admin/ota/download` | 创建 Release 下载任务，body `{tag, mode}`；`mode=ROLLBACK` 表示回档 |
 | GET | `/api/admin/ota/download/status` | 下载任务进度与终态，参数 `jobId` |
+| POST | `/api/admin/ota/download/cancel` | 取消正在下载的任务，body `{jobId}`；清理临时文件并标记 `CANCELLED` |
 | POST | `/api/admin/ota/cache/clear` | 清理已下载待安装包、staging、下载任务记录与 Release 列表缓存 |
 | POST | `/api/admin/ota/apply` | 应用待更新包，备份、替换并重启 |
 | DELETE | `/api/admin/ota/pending` | 丢弃已上传但未应用的包 |

@@ -76,6 +76,16 @@ public class OtaController {
         return ApiResponse.ok(otaDownloadService.status(jobId));
     }
 
+    public record CancelDownloadReq(String jobId) {
+    }
+
+    @PostMapping("/download/cancel")
+    public ApiResponse<OtaDownloadService.DownloadJobView> cancelDownload(
+            @RequestBody(required = false) CancelDownloadReq req) {
+        String jobId = req == null ? null : req.jobId();
+        return ApiResponse.ok(otaDownloadService.cancel(jobId));
+    }
+
     @PostMapping("/cache/clear")
     public ApiResponse<Map<String, Object>> clearCache() {
         OtaDownloadService.DownloadJobView current = otaDownloadService.status(null);

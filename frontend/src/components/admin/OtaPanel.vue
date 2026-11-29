@@ -16,6 +16,7 @@ const latestExpanded = ref(true)
 const historyOpen = ref(false)
 const downloadJob = ref(null)
 const downloadStarting = ref(false)
+const downloadCancelling = ref(false)
 const config = ref({})
 const proxyOpen = ref(false)
 const proxyInput = ref('')
@@ -60,7 +61,7 @@ const primaryLabel = computed(() => {
   return '检查更新'
 })
 const primaryDisabled = computed(() =>
-  otaApplying.value || jobRunning.value || downloadStarting.value || isChecking.value
+  otaApplying.value || jobRunning.value || downloadCancelling.value || downloadStarting.value || isChecking.value
 )
 const proxyConfigured = computed(() => Boolean(String(config.value.otaDownloadProxyPrefix || '').trim()))
 const versionSourceLabel = computed(() => ({
@@ -142,6 +143,7 @@ function rememberJob(job) {
 
 function forgetJob() {
   downloadJob.value = null
+  downloadCancelling.value = false
   localStorage.removeItem(JOB_KEY)
   stopDownloadPoll()
 }
@@ -153,6 +155,7 @@ async function startDownload(release, mode = 'UPDATE') {
     return
   }
   downloadStarting.value = true
+  downloadCancelling.value = false
   try {
     const res = await http.post('/admin/ota/download', {
       tag: release.tag,
@@ -187,6 +190,7 @@ async function pollDownload(jobId) {
       downloadJob.value = res.data
       if (res.data.status === 'SUCCESS') {
         stopDownloadPoll()
+        downloadCancelling.value = false
         await Promise.all([loadOta(), loadReleases(false)])
         if (previousStatus === 'RUNNING') {
           toast(`v${res.data.version} 下载并校验通过，可安装`)
@@ -195,8 +199,14 @@ async function pollDownload(jobId) {
       }
       if (res.data.status === 'FAILED') {
         stopDownloadPoll()
+        downloadCancelling.value = false
         localStorage.removeItem(JOB_KEY)
         toast(res.data.message || '下载失败', 'error')
+        return
+      }
+      if (res.data.status === 'CANCELLED') {
+        forgetJob()
+        toast('已取消下载')
         return
       }
       downloadTimer = setTimeout(tick, 700)
@@ -236,6 +246,10 @@ async function resumeDownload() {
       localStorage.removeItem(JOB_KEY)
       downloadJob.value = null
       toast(res.data.message || '下载失败', 'error')
+      return
+    }
+    if (res.data.status === 'CANCELLED') {
+      forgetJob()
       return
     }
     if (res.data.status === 'SUCCESS' && !ota.value?.pending) {
@@ -319,6 +333,28 @@ function stopDownloadPoll() {
   if (downloadTimer) {
     clearTimeout(downloadTimer)
     downloadTimer = null
+  }
+}
+
+async function cancelDownload() {
+  const jobId = downloadJob.value?.id
+  if (!jobId || !jobRunning.value || downloadCancelling.value) return
+  if (!window.confirm('确定取消本次下载吗？已下载的临时文件会被删除。')) return
+  downloadCancelling.value = true
+  try {
+    const res = await http.post('/admin/ota/download/cancel', { jobId }, { timeout: 10000 })
+    if (res.data) downloadJob.value = res.data
+    if (downloadJob.value?.status === 'CANCELLED') {
+      forgetJob()
+      toast('已取消下载')
+      return
+    }
+    toast('正在取消下载…')
+    pollDownload(jobId)
+  } catch (e) {
+    downloadCancelling.value = false
+    toast(e.message, 'error')
+    pollDownload(jobId)
   }
 }
 
@@ -529,6 +565,15 @@ onBeforeUnmount(() => {
         <button class="btn btn-ghost btn-sm" type="button" @click="historyOpen = true">
           历史版本
           <span v-if="releases?.history?.length" class="ota-history-count">{{ releases.history.length }}</span>
+        </button>
+        <button
+          v-if="jobRunning || downloadCancelling"
+          class="btn btn-ghost btn-sm ota-cancel-action"
+          type="button"
+          :disabled="downloadCancelling"
+          @click="cancelDownload"
+        >
+          {{ downloadCancelling ? '取消中…' : '取消下载' }}
         </button>
         <button
           class="btn ota-primary-action"
