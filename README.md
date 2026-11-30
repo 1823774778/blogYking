@@ -59,6 +59,7 @@
 - 七套强调色与深色模式；主题默认明暗只在用户未手动选择外观时生效
 - **服务端主题运行时**：导入的 Halo 主题包由 Thymeleaf 直接渲染 `templates/`，首页、文章、归档、标签、分类、作者、搜索、关于、瞬间、相册、友链、独立页、留言板、初始化向导、登录、注册、找回/重置密码、通知中心与个人中心均有真实输出；后台「主题预览」与公开前台共用同一套上下文。`/admin/**` 是 Vue 管理后台，不属于前台页面
 - 公开前台固定由当前启用主题的服务端渲染，不再保留 Vue 前台；Vue 只承担 `/admin/**` 管理后台与 `/api`，公开页面没有 SPA 回退
+- 后台左上角提供「返回首页」整页入口；公开主题的账号菜单对管理员显示「后台管理」入口，文案使用主题国际化键 `nav.console`（中文「后台管理」，英文「Console」）。
 - 内置 Mochi 以 `theme-presets/theme-mochi/package.zip` 分发，启动时解压到 `local-storage/themes/theme-mochi`；任意结构完整的 Halo 主题 zip 均可导入、预览并启用
 - **扩展内容补齐**：瞬间、相册、友链与在线申请、独立页/自定义模板、个人主页、年/月归档、多分类与分类树、留言板都由项目本体提供数据与后台管理，不再依赖主题空数据
 - **Halo 兼容层**：主题实际调用的 `/apis/api.content.halo.run`、`/apis/api.halo.run`、`/apis/api.commentnext.xhhao.com`、`/apis/api.photo.halo.run`、`/apis/uc.api.halo.run` 接口均有最小可用实现；未登录点赞、评论、留言与友链申请可公开访问

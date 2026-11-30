@@ -11,16 +11,6 @@ const route = useRoute()
 const router = useRouter()
 const collapsed = ref(localStorage.getItem('admin_sidebar_collapsed') === '1')
 const mobileOpen = ref(false)
-const logoFailed = ref(false)
-const showBrandLogo = computed(() => Boolean(state.site.logo) && !logoFailed.value)
-
-watch(() => state.site.logo, () => {
-  logoFailed.value = false
-})
-
-function onLogoError() {
-  logoFailed.value = true
-}
 
 const sections = [
   { key: 'dashboard', label: '仪表盘', to: '/admin', icon: 'dashboard' },
@@ -287,23 +277,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 <template>
   <div class="admin-shell" :class="{ 'is-collapsed': collapsed }">
     <header class="admin-topbar">
-      <router-link to="/" class="admin-brand" title="返回博客首页">
-        <span class="admin-brand-mark" :class="{ 'has-image': showBrandLogo }">
-          <img v-if="showBrandLogo" :src="state.site.logo" alt="" @error="onLogoError" />
-          <svg v-else viewBox="0 0 32 32" fill="none">
-            <ellipse cx="10.5" cy="11" rx="6.2" ry="9" transform="rotate(-38 10.5 11)" fill="currentColor" opacity=".28" />
-            <ellipse cx="21.5" cy="11" rx="6.2" ry="9" transform="rotate(38 21.5 11)" fill="currentColor" opacity=".28" />
-            <ellipse cx="10.5" cy="20" rx="4.8" ry="7" transform="rotate(-52 10.5 20)" fill="currentColor" opacity=".16" />
-            <ellipse cx="21.5" cy="20" rx="4.8" ry="7" transform="rotate(52 21.5 20)" fill="currentColor" opacity=".16" />
-            <circle cx="16" cy="16" r="2.6" fill="currentColor" />
-            <path d="M15 13.8 13.8 11M17 13.8 18.2 11" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" />
+      <a href="/" class="admin-brand admin-home-link" title="返回博客首页">
+        <span class="admin-home-arrow" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15.5 4.5 8 12l7.5 7.5" />
           </svg>
         </span>
-        <span v-if="!collapsed || mobileOpen" class="admin-brand-copy">
-          <strong>{{ state.site.siteName || '墨记' }}</strong>
-          <small>博客控制台</small>
-        </span>
-      </router-link>
+        <span class="admin-home-label">返回首页</span>
+      </a>
 
       <div class="admin-topbar-main">
         <button class="admin-mobile-toggle" type="button" :aria-label="sidebarToggleLabel" :title="sidebarToggleLabel" @click="mobileOpen = !mobileOpen">

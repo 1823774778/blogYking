@@ -182,13 +182,17 @@ public class HaloApiController {
         if (id == null) return ResponseEntity.status(401).body(Map.of("message", "请先登录"));
         User user = userRepository.findById(id).orElse(null);
         if (user == null) return ResponseEntity.status(401).body(Map.of("message", "请先登录"));
-        return ResponseEntity.ok(Map.of(
-                "metadata", Map.of("name", String.valueOf(user.getId())),
-                "spec", Map.of("displayName", PostService.displayName(user),
-                        "avatar", user.getAvatar() == null ? "" : user.getAvatar(),
-                        "email", user.getEmail() == null ? "" : user.getEmail()),
-                "status", Map.of("role", SecurityUtils.isAdmin() ? "admin" : "user")
-        ));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("metadata", Map.of("name", String.valueOf(user.getId())));
+        body.put("spec", Map.of("displayName", PostService.displayName(user),
+                "avatar", user.getAvatar() == null ? "" : user.getAvatar(),
+                "email", user.getEmail() == null ? "" : user.getEmail()));
+        body.put("status", Map.of("role", SecurityUtils.isAdmin() ? "admin" : "user"));
+        // 主题账号菜单用它判断是否展示后台入口；只有管理员拿到 super-role。
+        if (SecurityUtils.isAdmin()) {
+            body.put("roles", List.of(Map.of("metadata", Map.of("name", "super-role"))));
+        }
+        return ResponseEntity.ok(body);
     }
 
     private Map<String, Object> postMap(Post post) {
