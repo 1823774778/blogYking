@@ -94,11 +94,12 @@ public class ThemePreviewController {
 
     @GetMapping("/theme-preview/{id}/about")
     public ResponseEntity<String> about(@PathVariable String id) {
+        BlogTheme theme = theme(id);
         Post post = postRepository.findFirstBySlugAndStatus("about", "PUBLISHED").orElse(null);
-        if (post == null) return render(id, "page_about",
-                contextFactory.base(theme(id), Locale.SIMPLIFIED_CHINESE, base(id)));
-        return render(id, "page_about",
-                contextFactory.singlePage(theme(id), Locale.SIMPLIFIED_CHINESE, base(id), post));
+        Map<String, Object> model = post == null
+                ? contextFactory.virtualPage(theme, Locale.SIMPLIFIED_CHINESE, base(id), "关于本站", "")
+                : contextFactory.singlePage(theme, Locale.SIMPLIFIED_CHINESE, base(id), post);
+        return render(id, pageTemplate(theme, "page_about"), model);
     }
 
     @GetMapping("/theme-preview/{id}/archives/{year}")
@@ -139,26 +140,34 @@ public class ThemePreviewController {
 
     @GetMapping("/theme-preview/{id}/pages/{slug}")
     public ResponseEntity<String> customPage(@PathVariable String id, @PathVariable String slug) {
+        BlogTheme theme = theme(id);
         var source = extensions.requirePage(slug);
-        return render(id, source.getTemplate(), contextFactory.singlePage(theme(id), Locale.SIMPLIFIED_CHINESE, base(id), source));
+        return render(id, pageTemplate(theme, source.getTemplate()),
+                contextFactory.singlePage(theme, Locale.SIMPLIFIED_CHINESE, base(id), source));
     }
 
     @GetMapping("/theme-preview/{id}/page_home")
     public ResponseEntity<String> pageHome(@PathVariable String id) {
+        BlogTheme theme = theme(id);
         var item = extensions.pages(1, 100, false).records().stream()
                 .filter(candidate -> "page_home.html".equals(candidate.template())).findFirst().orElse(null);
-        if (item == null) return render(id, "page_home", contextFactory.base(theme(id), Locale.SIMPLIFIED_CHINESE, base(id)));
-        return render(id, "page_home", contextFactory.singlePage(theme(id), Locale.SIMPLIFIED_CHINESE, base(id),
-                extensions.requirePage(item.slug())));
+        Map<String, Object> model = item == null
+                ? contextFactory.virtualPage(theme, Locale.SIMPLIFIED_CHINESE, base(id), "首页", "")
+                : contextFactory.singlePage(theme, Locale.SIMPLIFIED_CHINESE, base(id),
+                        extensions.requirePage(item.slug()));
+        return render(id, pageTemplate(theme, "page_home"), model);
     }
 
     @GetMapping("/theme-preview/{id}/page_message")
     public ResponseEntity<String> pageMessage(@PathVariable String id) {
+        BlogTheme theme = theme(id);
         var item = extensions.pages(1, 100, false).records().stream()
                 .filter(candidate -> "page_message.html".equals(candidate.template())).findFirst().orElse(null);
-        if (item == null) return render(id, "page_message", contextFactory.base(theme(id), Locale.SIMPLIFIED_CHINESE, base(id)));
-        return render(id, "page_message", contextFactory.singlePage(theme(id), Locale.SIMPLIFIED_CHINESE, base(id),
-                extensions.requirePage(item.slug())));
+        Map<String, Object> model = item == null
+                ? contextFactory.virtualPage(theme, Locale.SIMPLIFIED_CHINESE, base(id), "留言板", "")
+                : contextFactory.singlePage(theme, Locale.SIMPLIFIED_CHINESE, base(id),
+                        extensions.requirePage(item.slug()));
+        return render(id, pageTemplate(theme, "page_message"), model);
     }
 
     @GetMapping("/theme-preview/{id}/page/{page}/{slug}")
@@ -171,6 +180,11 @@ public class ThemePreviewController {
 
     private BlogTheme theme(String id) {
         return themeService.theme(id);
+    }
+
+    /** 主题缺少特殊页面模板时复用 page；page 也不存在时使用类路径通用页。 */
+    private String pageTemplate(BlogTheme theme, String preferred) {
+        return runtimeService.hasTemplate(theme, preferred) ? preferred : "page";
     }
 
     private String base(String id) {

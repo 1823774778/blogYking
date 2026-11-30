@@ -229,6 +229,46 @@ public class ThemeViewContextFactory {
         Map<String, Object> model = base(theme, locale, basePath);
         model.put("singlePage", pageView(source));
         model.put("page", pageView(source));
+        model.put("haloCommentEnabled", source.isAllowComment()
+                && !"false".equalsIgnoreCase(siteConfigService.get().getOrDefault("commentEnabled", "true")));
+        return model;
+    }
+
+    /**
+     * 主题没有 page_about/page_home/page_message 模板时，用通用 page 模板兜底。
+     * 生成一个最小的 singlePage 形状，避免页面因缺少模板直接返回“主题渲染失败”。
+     */
+    public Map<String, Object> virtualPage(BlogTheme theme, Locale locale, String basePath,
+                                           String title, String markdown) {
+        Map<String, Object> model = base(theme, locale, basePath);
+        String raw = markdown == null ? "" : markdown;
+        String owner = siteConfigService.get().getOrDefault("siteName", "站长");
+        LocalDateTime now = LocalDateTime.now();
+        String excerpt = plain(raw);
+        if (excerpt.length() > 180) excerpt = excerpt.substring(0, 180) + "…";
+        Map<String, Object> page = mapOf(
+                "metadata", mapOf("name", "page-virtual", "creationTimestamp", now),
+                "spec", mapOf(
+                        "title", title == null ? "" : title,
+                        "slug", "virtual",
+                        "template", "page.html",
+                        "visible", "PUBLIC",
+                        "owner", owner,
+                        "publishTime", now,
+                        "allowComment", false
+                ),
+                "status", mapOf(
+                        "permalink", basePath == null ? "" : basePath,
+                        "excerpt", excerpt
+                ),
+                "content", mapOf(
+                        "content", markdownService.render(raw),
+                        "raw", raw
+                )
+        );
+        model.put("singlePage", page);
+        model.put("page", page);
+        model.put("haloCommentEnabled", false);
         return model;
     }
 
@@ -378,7 +418,7 @@ public class ThemeViewContextFactory {
     private String version() {
         if (appVersion != null && !appVersion.isBlank()) return appVersion;
         String manifest = getClass().getPackage().getImplementationVersion();
-        return manifest == null || manifest.isBlank() ? "1.27.4" : manifest;
+        return manifest == null || manifest.isBlank() ? "1.27.5" : manifest;
     }
 
     private Map<String, Object> primaryMenu() {

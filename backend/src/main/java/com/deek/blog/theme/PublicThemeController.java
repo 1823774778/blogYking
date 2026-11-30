@@ -115,25 +115,32 @@ public class PublicThemeController {
     @GetMapping({"/pages/{slug}", "/p/{slug}"})
     public ResponseEntity<String> page(@PathVariable String slug) {
         SinglePage page = extensions.requirePage(slug);
-        return render(page.getTemplate(), contextFactory.singlePage(active(), Locale.SIMPLIFIED_CHINESE, "", page));
+        return render(pageTemplate(page.getTemplate()),
+                contextFactory.singlePage(active(), Locale.SIMPLIFIED_CHINESE, "", page));
     }
 
     @GetMapping("/page_home")
     public ResponseEntity<String> pageHome() {
         var item = extensions.pages(1, 100, false).records().stream()
                 .filter(candidate -> "page_home.html".equals(candidate.template())).findFirst().orElse(null);
-        if (item == null) return render("page_home", contextFactory.base(active(), Locale.SIMPLIFIED_CHINESE, ""));
-        return render("page_home", contextFactory.singlePage(active(), Locale.SIMPLIFIED_CHINESE, "",
-                extensions.requirePage(item.slug())));
+        Map<String, Object> model = item == null
+                ? contextFactory.virtualPage(active(), Locale.SIMPLIFIED_CHINESE, "", "首页",
+                        siteConfigService.get().getOrDefault("siteDescription", ""))
+                : contextFactory.singlePage(active(), Locale.SIMPLIFIED_CHINESE, "",
+                        extensions.requirePage(item.slug()));
+        return render(pageTemplate("page_home"), model);
     }
 
     @GetMapping("/page_message")
     public ResponseEntity<String> pageMessage() {
         var item = extensions.pages(1, 100, false).records().stream()
                 .filter(candidate -> "page_message.html".equals(candidate.template())).findFirst().orElse(null);
-        if (item == null) return render("page_message", contextFactory.base(active(), Locale.SIMPLIFIED_CHINESE, ""));
-        return render("page_message", contextFactory.singlePage(active(), Locale.SIMPLIFIED_CHINESE, "",
-                extensions.requirePage(item.slug())));
+        Map<String, Object> model = item == null
+                ? contextFactory.virtualPage(active(), Locale.SIMPLIFIED_CHINESE, "", "留言板",
+                        "欢迎来到留言板，留下你的想法吧。")
+                : contextFactory.singlePage(active(), Locale.SIMPLIFIED_CHINESE, "",
+                        extensions.requirePage(item.slug()));
+        return render(pageTemplate("page_message"), model);
     }
 
     @GetMapping("/console")
@@ -168,8 +175,11 @@ public class PublicThemeController {
     @GetMapping("/about")
     public ResponseEntity<String> about() {
         Post post = postRepository.findFirstBySlugAndStatus("about", "PUBLISHED").orElse(null);
-        if (post == null) return render("page_about", contextFactory.base(active(), Locale.SIMPLIFIED_CHINESE, ""));
-        return render("page_about", contextFactory.singlePage(active(), Locale.SIMPLIFIED_CHINESE, "", post));
+        Map<String, Object> model = post == null
+                ? contextFactory.virtualPage(active(), Locale.SIMPLIFIED_CHINESE, "", "关于本站",
+                        siteConfigService.get().getOrDefault("about", ""))
+                : contextFactory.singlePage(active(), Locale.SIMPLIFIED_CHINESE, "", post);
+        return render(pageTemplate("page_about"), model);
     }
 
 
@@ -315,6 +325,12 @@ public class PublicThemeController {
             throw BizException.notFound("文章不存在");
         }
         return post;
+    }
+
+    /** 主题没有某个特殊页面模板时，复用通用 page 模板；类路径还提供最终兜底。 */
+    private String pageTemplate(String preferred) {
+        BlogTheme theme = active();
+        return runtimeService.hasTemplate(theme, preferred) ? preferred : "page";
     }
 
     private ResponseEntity<String> render(String template, Map<String, Object> model) {

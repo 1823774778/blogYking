@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="|${singlePage.spec.title} - ${site.title}|">页面</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f7f5; --card:#fff; --text:#1f2937; --muted:#64748b; --line:#e5e7eb; --brand:#0f766e; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#0a1411; --card:#10201b; --text:#e5e7eb; --muted:#94a3b8; --line:#20342c; --brand:#2dd4bf; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; }
+    header { border-bottom: 1px solid var(--line); background: var(--card); }
+    .header-inner { width: min(860px, calc(100% - 32px)); margin: 0 auto; padding: 18px 0; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+    .brand { color: var(--text); text-decoration: none; font-weight: 700; font-size: 18px; }
+    .home { color: var(--brand); text-decoration: none; font-size: 14px; }
+    main { width: min(860px, calc(100% - 32px)); margin: 42px auto 64px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: clamp(24px, 5vw, 48px); }
+    h1 { margin: 0 0 22px; font-size: clamp(24px, 4vw, 34px); line-height: 1.3; }
+    .content { line-height: 1.85; font-size: 16px; }
+    .content img { max-width: 100%; height: auto; border-radius: 10px; }
+    .content a { color: var(--brand); }
+    .content h2, .content h3 { margin-top: 1.6em; }
+    .content ul, .content ol { padding-left: 1.4em; }
+    .content pre { overflow:auto; padding:14px; border-radius:10px; background:var(--bg); }
+    footer { width: min(860px, calc(100% - 32px)); margin: 0 auto 40px; color: var(--muted); font-size: 13px; text-align: center; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <a class="brand" href="/" th:text="${site.title}">站点</a>
+    <a class="home" href="/">返回首页</a>
+  </div>
+</header>
+<main>
+  <h1 th:text="${singlePage.spec.title}">页面标题</h1>
+  <div class="content" th:utext="${singlePage.content.content}"></div>
+</main>
+<footer th:text="|© ${site.title}|">© 站点</footer>
+</body>
+</html>
