@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="|${author.spec.displayName} - ${site.title}|">作者</title>
+  <style>
+    :root { color-scheme:light dark; --bg:#f6f8fb; --card:#fff; --text:#1f2937; --muted:#64748b; --line:#e5e7eb; --brand:#0f766e; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#0b1220; --card:#111c2e; --text:#e5e7eb; --muted:#94a3b8; --line:#243247; --brand:#2dd4bf; } }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC",sans-serif; }
+    main { width:min(860px,calc(100% - 32px)); margin:48px auto; }
+    .profile { display:flex; gap:18px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:18px; padding:24px; margin-bottom:22px; }
+    .avatar { width:74px; height:74px; border-radius:50%; object-fit:cover; background:var(--line); flex:0 0 auto; }
+    .avatar-fallback { display:grid; place-items:center; color:var(--brand); font-size:25px; font-weight:700; background:color-mix(in srgb,var(--brand) 12%,var(--card)); }
+    h1 { margin:0 0 6px; font-size:26px; }
+    .muted { color:var(--muted); font-size:14px; line-height:1.7; }
+    .post { display:block; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin-bottom:10px; color:inherit; text-decoration:none; }
+    .post:hover { border-color:var(--brand); }
+    .post-title { font-weight:700; margin-bottom:6px; }
+    .empty { color:var(--muted); text-align:center; padding:36px 0; }
+    a.back { color:var(--brand); text-decoration:none; display:inline-block; margin-bottom:16px; }
+  </style>
+</head>
+<body>
+<main>
+  <a class="back" href="/">← 返回首页</a>
+  <section class="profile">
+    <img th:if="${author.spec.avatar != null and !author.spec.avatar.isBlank()}" class="avatar" th:src="${author.spec.avatar}" th:alt="${author.spec.displayName}" />
+    <div th:unless="${author.spec.avatar != null and !author.spec.avatar.isBlank()}" class="avatar avatar-fallback" th:text="${#strings.substring(author.spec.displayName,0,1)}">A</div>
+    <div>
+      <h1 th:text="${author.spec.displayName}">作者</h1>
+      <div class="muted" th:text="${author.spec.bio != null and !author.spec.bio.isBlank() ? author.spec.bio : '这个人很神秘，还没有写简介。'}">简介</div>
+    </div>
+  </section>
+  <div th:if="${#lists.isEmpty(posts.items)}" class="empty">还没有发布文章</div>
+  <a th:each="post : ${posts.items}" class="post" th:href="@{/post/${post.metadata.name}}">
+    <div class="post-title" th:text="${post.spec.title}">文章标题</div>
+    <div class="muted" th:text="${post.spec.summary}">摘要</div>
+  </a>
+</main>
+</body>
+</html>

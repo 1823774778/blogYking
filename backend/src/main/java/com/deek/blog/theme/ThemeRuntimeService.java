@@ -14,11 +14,13 @@ import org.thymeleaf.extras.springsecurity6.dialect.SpringSecurityDialect;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.web.servlet.JakartaServletWebApplication;
 import org.thymeleaf.templatemode.TemplateMode;
+import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 import org.thymeleaf.templateresolver.FileTemplateResolver;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -47,7 +49,10 @@ public class ThemeRuntimeService {
             if (attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet && servlet.getResponse() != null) {
                 JakartaServletWebApplication application = JakartaServletWebApplication
                         .buildApplication(servlet.getRequest().getServletContext());
-                context = new WebContext(application.buildExchange(servlet.getRequest(), servlet.getResponse()), locale);
+                // Halo 主题经常写 param.error.size() / #lists.toList(param.applied)，
+                // Halo 的参数表在缺省时返回空数组；Servlet 原生返回 null，这里补成空数组。
+                HttpServletRequest compatibleRequest = new EmptyParameterRequest(servlet.getRequest());
+                context = new WebContext(application.buildExchange(compatibleRequest, servlet.getResponse()), locale);
             } else {
                 context = new Context(locale);
             }
@@ -76,6 +81,11 @@ public class ThemeRuntimeService {
         return Files.isRegularFile(templates.resolve("index.html")) ? templates : null;
     }
 
+    public boolean hasTemplate(BlogTheme theme, String name) {
+        Path root = templateRoot(theme);
+        return root != null && Files.isRegularFile(root.resolve(name + ".html"));
+    }
+
     public Path assetRoot(BlogTheme theme) {
         Path root = themeService.themeRoot(theme);
         if (root == null) return null;
@@ -97,9 +107,23 @@ public class ThemeRuntimeService {
         resolver.setTemplateMode(TemplateMode.HTML);
         resolver.setCharacterEncoding("UTF-8");
         resolver.setCacheable(false);
+        resolver.setCheckExistence(true);
+        resolver.setOrder(1);
+
+        ClassLoaderTemplateResolver fallback = new ClassLoaderTemplateResolver();
+        fallback.setPrefix("theme-fallback/");
+        fallback.setSuffix(".html");
+        fallback.setTemplateMode(TemplateMode.HTML);
+        fallback.setCharacterEncoding("UTF-8");
+        fallback.setCacheable(false);
+        fallback.setCheckExistence(true);
+        fallback.setOrder(2);
 
         SpringTemplateEngine engine = new SpringTemplateEngine();
-        engine.setTemplateResolver(resolver);
+        Set<org.thymeleaf.templateresolver.ITemplateResolver> resolvers = new LinkedHashSet<>();
+        resolvers.add(resolver);
+        resolvers.add(fallback);
+        engine.setTemplateResolvers(resolvers);
         engine.setEnableSpringELCompiler(false);
         engine.setTemplateEngineMessageSource(new ThemeMessageSource(
                 themeService.themeRoot(theme).resolve("i18n")));
@@ -111,5 +135,17 @@ public class ThemeRuntimeService {
     }
 
     private record EngineHolder(SpringTemplateEngine engine, long modified) {
+    }
+
+    private static class EmptyParameterRequest extends jakarta.servlet.http.HttpServletRequestWrapper {
+        EmptyParameterRequest(HttpServletRequest request) {
+            super(request);
+        }
+
+        @Override
+        public String[] getParameterValues(String name) {
+            String[] values = super.getParameterValues(name);
+            return values == null ? new String[0] : values;
+        }
     }
 }

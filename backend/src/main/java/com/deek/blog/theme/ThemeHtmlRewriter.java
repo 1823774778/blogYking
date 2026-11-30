@@ -18,7 +18,8 @@ public class ThemeHtmlRewriter {
         if (!result.contains("/theme-runtime/search-widget.js") && result.contains("</body>")) {
             result = result.replace("</body>",
                     "<script src=\"/theme-runtime/search-widget.js\" defer></script>"
-                            + "<script src=\"/theme-runtime/link-apply.js\" defer></script></body>");
+                            + "<script src=\"/theme-runtime/link-apply.js\" defer></script>"
+                            + "<script src=\"/theme-runtime/auth-compat.js\" defer></script></body>");
         }
         return result;
     }

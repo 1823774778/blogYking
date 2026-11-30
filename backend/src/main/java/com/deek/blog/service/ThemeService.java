@@ -465,7 +465,61 @@ public class ThemeService {
                 theme.getAuthorUrl(), theme.getDescription(), theme.getHomepage(), theme.getRepository(),
                 theme.getIssues(), theme.getLicense(), theme.getRequiresVersion(), theme.getPreviewUrl(),
                 theme.getLogoUrl(), theme.getStoragePath(), theme.getPackageName(), theme.getSource(),
-                theme.isRenderable(), theme.isActive(), theme.getInstalledAt(), theme.getUpdatedAt());
+                theme.isRenderable(), theme.isActive(), theme.getInstalledAt(), theme.getUpdatedAt(),
+                capabilities(theme));
+    }
+
+    /**
+     * 后台入口按主题真实模板能力收口：主题没有实现的页面，不再展示会误导人的管理入口。
+     * 核心业务（文章、评论数据、用户、角色、存储、通知、SMTP、AI、OTA）不在这里关闭。
+     */
+    public Map<String, Boolean> capabilities(BlogTheme theme) {
+        java.nio.file.Path templates = themeRoot(theme);
+        if (templates != null) templates = templates.resolve("templates");
+        boolean hasMoments = exists(templates, "moments.html");
+        boolean hasPhotos = exists(templates, "photos.html") || exists(templates, "photo.html");
+        boolean hasLinks = exists(templates, "links.html");
+        boolean hasPages = exists(templates, "page.html") || exists(templates, "pages.html");
+        boolean hasComments = contains(templates, "post.html", "halo:comment");
+        boolean hasRegister = exists(templates, "register.html") || exists(templates, "signup.html");
+        boolean hasSearch = exists(templates, "search.html") || contains(templates, "index.html", "search");
+        boolean hasMusic = contains(templates, "index.html", "music")
+                || contains(templates, "layout.html", "music");
+        boolean hasAnnouncement = theme.getSettingsSchemaJson() != null
+                && theme.getSettingsSchemaJson().contains("announcement");
+        String schema = theme.getSettingsSchemaJson() == null ? "" : theme.getSettingsSchemaJson();
+        boolean hasCustomCode = schema.contains("customHead") || schema.contains("customFooter");
+        boolean hasHero = schema.contains("heroTitle") || schema.contains("heroSubtitle");
+        Map<String, Boolean> result = new java.util.LinkedHashMap<>();
+        result.put("comments", hasComments);
+        result.put("extensions", hasMoments || hasPhotos || hasLinks || hasPages);
+        result.put("moments", hasMoments);
+        result.put("photos", hasPhotos);
+        result.put("links", hasLinks);
+        result.put("pages", hasPages);
+        result.put("navigation", true);
+        result.put("announcement", hasAnnouncement);
+        result.put("music", hasMusic);
+        result.put("hero", hasHero);
+        result.put("customCode", hasCustomCode);
+        result.put("registration", hasRegister);
+        result.put("search", hasSearch);
+        return result;
+    }
+
+    private boolean exists(java.nio.file.Path dir, String file) {
+        return dir != null && java.nio.file.Files.isRegularFile(dir.resolve(file));
+    }
+
+    private boolean contains(java.nio.file.Path dir, String file, String needle) {
+        if (dir == null) return false;
+        java.nio.file.Path target = dir.resolve(file);
+        if (!java.nio.file.Files.isRegularFile(target)) return false;
+        try {
+            return java.nio.file.Files.readString(target).contains(needle);
+        } catch (java.io.IOException e) {
+            return false;
+        }
     }
 
     private List<ThemeGroup> readGroups(BlogTheme theme) {

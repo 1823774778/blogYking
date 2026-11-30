@@ -84,7 +84,7 @@ public class ThemePackageParser {
             String label = firstText(form.get("label"), "主题设置");
             MutableSection current = new MutableSection("", "");
             List<MutableSection> sections = new ArrayList<>();
-            walkForm(form.get("formSchema"), current, sections, defaults, key, seenNames);
+            walkForm(form.get("formSchema"), current, sections, defaults, key, seenNames, List.of(key));
             List<ThemeSection> result = new ArrayList<>();
             for (MutableSection section : sections) {
                 if (!section.fields.isEmpty()) {
@@ -107,10 +107,10 @@ public class ThemePackageParser {
 
     private void walkForm(Object node, MutableSection current, List<MutableSection> sections,
                           Map<String, Object> defaults, String groupKey,
-                          Map<String, String> seenNames) {
+                          Map<String, String> seenNames, List<String> pathPrefix) {
         if (node instanceof List<?> list) {
             for (Object child : list) {
-                walkForm(child, current, sections, defaults, groupKey, seenNames);
+                walkForm(child, current, sections, defaults, groupKey, seenNames, pathPrefix);
             }
             return;
         }
@@ -119,7 +119,24 @@ public class ThemePackageParser {
 
         Object formkitRaw = item.get("$formkit");
         if (formkitRaw instanceof String formkit) {
-            ThemeField field = toField(formkit, item);
+            // Halo 的 group 不是普通字段，而是一层嵌套配置；递归读取 children，
+            // 这样 theme.config.sidebar.author 才会是对象，而不是一个字符串。
+            if ("group".equals(formkit)) {
+                String name = firstText(item.get("name"));
+                String label = firstText(item.get("label"), name);
+                List<String> nextPath = appendPath(pathPrefix, name);
+                MutableSection groupSection = new MutableSection(label == null ? "" : label,
+                        firstText(item.get("help"), ""));
+                sections.add(groupSection);
+                Object children = item.get("children");
+                if (children != null) {
+                    walkForm(children, groupSection, sections, defaults, groupKey, seenNames, nextPath);
+                }
+                return;
+            }
+
+            ThemeField field = toField(formkit, item, appendPath(pathPrefix,
+                    firstText(item.get("name"))));
             if (field != null) {
                 field = ensureUniqueName(field, groupKey, seenNames);
                 if (current.fields.isEmpty() && current.title.isBlank() && sections.isEmpty()) {
@@ -128,6 +145,7 @@ public class ThemePackageParser {
                 current.fields.add(field);
                 defaults.put(field.name(), field.defaultValue());
             }
+            // array 的 children 是数组项模板，不是新的配置层级；保留为 JSON 字段即可。
             return;
         }
 
@@ -142,8 +160,15 @@ public class ThemePackageParser {
 
         Object children = item.get("children");
         if (children != null) {
-            walkForm(children, current, sections, defaults, groupKey, seenNames);
+            walkForm(children, current, sections, defaults, groupKey, seenNames, pathPrefix);
         }
+    }
+
+    private List<String> appendPath(List<String> pathPrefix, String name) {
+        if (name == null || name.isBlank()) return pathPrefix == null ? List.of() : pathPrefix;
+        List<String> next = new ArrayList<>(pathPrefix == null ? List.of() : pathPrefix);
+        next.add(name);
+        return next;
     }
 
     private ThemeField ensureUniqueName(ThemeField field, String groupKey,
@@ -153,17 +178,20 @@ public class ThemePackageParser {
             seenNames.put(name, groupKey);
             return field;
         }
-        String prefix = groupKey == null || groupKey.isBlank() ? "group" : groupKey;
-        String candidate = prefix + "_" + name;
+        String prefix = field.path() == null || field.path().isEmpty()
+                ? (groupKey == null || groupKey.isBlank() ? "group" : groupKey)
+                : String.join("_", field.path());
+        String candidate = prefix;
         int index = 2;
         while (seenNames.containsKey(candidate)) {
-            candidate = prefix + index + "_" + name;
+            candidate = prefix + "_" + index;
             index++;
         }
         seenNames.put(candidate, groupKey);
         return new ThemeField(candidate, field.label(), field.type(), field.defaultValue(),
                 field.options(), field.help(), field.placeholder(), field.required(),
-                field.condition(), field.min(), field.max(), field.step());
+                field.condition(), field.min(), field.max(), field.step(),
+                field.path() == null ? List.of() : field.path());
     }
 
     private boolean isSection(Map<String, Object> item) {
@@ -228,7 +256,7 @@ public class ThemePackageParser {
         return "";
     }
 
-    private ThemeField toField(String formkit, Map<String, Object> item) {
+    private ThemeField toField(String formkit, Map<String, Object> item, List<String> path) {
         String name = firstText(item.get("name"));
         String label = firstText(item.get("label"));
         if (name == null || label == null) return null;
@@ -250,7 +278,8 @@ public class ThemePackageParser {
         Double max = number(item.get("max"));
         Double step = number(item.get("step"));
         return new ThemeField(name, label, type, defaultValue, options, help, placeholder,
-                required, condition, min, max, step);
+                required, condition, min, max, step,
+                path == null || path.isEmpty() ? List.of(name) : path);
     }
 
     private List<ThemeOption> readOptions(Object optionsRaw) {

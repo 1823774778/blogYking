@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="|个人中心 - ${site.title}|">个人中心</title>
+  <style>
+    :root { color-scheme:light dark; --bg:#f6f8fb; --card:#fff; --text:#1f2937; --muted:#64748b; --line:#e5e7eb; --brand:#0f766e; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#0b1220; --card:#111c2e; --text:#e5e7eb; --muted:#94a3b8; --line:#243247; --brand:#2dd4bf; } }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC",sans-serif; }
+    main { width:min(860px,calc(100% - 32px)); margin:48px auto; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:24px; margin-bottom:18px; }
+    .head { display:flex; align-items:center; gap:16px; }
+    .avatar { width:70px; height:70px; border-radius:50%; object-fit:cover; background:var(--line); flex:0 0 auto; }
+    .avatar-fallback { display:grid; place-items:center; color:var(--brand); font-size:24px; font-weight:700; background:color-mix(in srgb,var(--brand) 12%,var(--card)); }
+    h1 { margin:0 0 5px; font-size:24px; }
+    .muted { color:var(--muted); font-size:14px; line-height:1.7; }
+    h2 { font-size:18px; margin:0 0 12px; }
+    .post { display:block; padding:12px 0; border-top:1px solid var(--line); color:inherit; text-decoration:none; }
+    .post:first-child { border-top:0; padding-top:0; }
+    .post-title { font-weight:600; }
+    .empty { color:var(--muted); font-size:14px; }
+    .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:18px; }
+    .actions a, .actions button { border:1px solid var(--line); background:transparent; color:var(--brand); border-radius:10px; padding:9px 13px; text-decoration:none; cursor:pointer; font-size:14px; }
+  </style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <div class="head">
+      <img th:if="${user.avatar != null and !user.avatar.isBlank()}" class="avatar" th:src="${user.avatar}" th:alt="${user.nickname}" />
+      <div th:unless="${user.avatar != null and !user.avatar.isBlank()}" class="avatar avatar-fallback" th:text="${#strings.substring(user.nickname,0,1)}">D</div>
+      <div>
+        <h1 th:text="${user.nickname}">用户</h1>
+        <div class="muted" th:text="${user.email}">邮箱</div>
+        <div class="muted" th:text="${user.bio != null and !user.bio.isBlank() ? user.bio : '还没有填写个人简介'}">简介</div>
+      </div>
+    </div>
+    <div class="actions">
+      <a href="/admin/profile">后台编辑资料</a>
+      <a href="/notifications">通知中心</a>
+      <button type="button" onclick="logout()">退出登录</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>我的收藏</h2>
+    <div th:if="${#lists.isEmpty(favorites)}" class="empty">还没有收藏文章</div>
+    <a th:each="post : ${favorites}" class="post" th:href="@{/post/${post.id}}">
+      <div class="post-title" th:text="${post.title}">文章标题</div>
+      <div class="muted" th:text="${post.summary}">摘要</div>
+    </a>
+  </section>
+
+  <section class="card">
+    <h2>我点赞的文章</h2>
+    <div th:if="${#lists.isEmpty(likes)}" class="empty">还没有点赞文章</div>
+    <a th:each="post : ${likes}" class="post" th:href="@{/post/${post.id}}">
+      <div class="post-title" th:text="${post.title}">文章标题</div>
+      <div class="muted" th:text="${post.summary}">摘要</div>
+    </a>
+  </section>
+</main>
+<script>
+  async function logout() {
+    try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
+    localStorage.removeItem('blog_token');
+    location.assign('/login?logout');
+  }
+</script>
+</body>
+</html>

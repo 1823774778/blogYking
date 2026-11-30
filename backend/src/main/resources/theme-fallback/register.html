@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="|注册 - ${site.title}|">注册</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f6f8fb; --card:#fff; --text:#1f2937; --muted:#64748b; --line:#e5e7eb; --brand:#0f766e; --danger:#dc2626; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#0b1220; --card:#111c2e; --text:#e5e7eb; --muted:#94a3b8; --line:#243247; --brand:#2dd4bf; --danger:#f87171; } }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC",sans-serif; }
+    main { width:min(460px,calc(100% - 32px)); margin:48px auto; background:var(--card); border:1px solid var(--line); border-radius:18px; padding:28px; }
+    h1 { margin:0 0 8px; font-size:24px; }
+    .muted { color:var(--muted); font-size:14px; line-height:1.7; margin:0 0 20px; }
+    label { display:block; font-size:14px; margin:14px 0 6px; }
+    input { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--text); font-size:15px; }
+    .row { display:flex; gap:10px; align-items:center; }
+    .row input { flex:1; }
+    .row button { white-space:nowrap; border:1px solid var(--line); background:transparent; color:var(--brand); border-radius:10px; padding:10px 12px; cursor:pointer; }
+    .captcha { display:flex; gap:10px; align-items:center; margin-top:8px; }
+    .captcha img { height:46px; border-radius:8px; cursor:pointer; background:#fff; }
+    .submit { width:100%; margin-top:24px; padding:12px; border:0; border-radius:11px; background:var(--brand); color:#fff; font-size:16px; cursor:pointer; }
+    .submit:disabled { opacity:.5; cursor:not-allowed; }
+    .error { color:var(--danger); font-size:14px; margin-top:12px; white-space:pre-wrap; }
+    .footer { margin-top:18px; color:var(--muted); font-size:14px; text-align:center; }
+    a { color:var(--brand); text-decoration:none; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>创建账号</h1>
+  <p class="muted" th:text="${registrationNotice != null and !registrationNotice.isBlank() ? registrationNotice : '注册后即可参与评论、收藏文章。' }">注册后即可参与评论、收藏文章。</p>
+
+  <div th:if="${!registrationOpen}" class="error" th:text="${registrationClosedMessage}">站点暂未开放注册</div>
+
+  <form th:if="${registrationOpen}" id="register-form">
+    <label for="email">邮箱</label>
+    <input id="email" name="email" type="email" autocomplete="email" required />
+
+    <div th:if="${needEmailCode}">
+      <label for="emailCode">邮箱验证码</label>
+      <div class="row">
+        <input id="emailCode" name="emailCode" autocomplete="one-time-code" />
+        <button type="button" id="send-code">发送验证码</button>
+      </div>
+    </div>
+
+    <div th:if="${needInvite}">
+      <label for="inviteCode">邀请码</label>
+      <input id="inviteCode" name="inviteCode" />
+    </div>
+
+    <label for="password">密码</label>
+    <input id="password" name="password" type="password" autocomplete="new-password" required />
+    <p class="muted" th:text="|至少 ${minPassword} 位字符|">至少 6 位字符</p>
+
+    <label for="captchaAnswer">图形验证码</label>
+    <div class="captcha">
+      <input id="captchaAnswer" name="captchaAnswer" autocomplete="off" required />
+      <img id="captcha-image" alt="点击刷新验证码" title="点击刷新" />
+    </div>
+
+    <button class="submit" type="submit">注册</button>
+    <div id="message" class="error" role="alert"></div>
+  </form>
+
+  <div class="footer">已有账号？<a href="/login">返回登录</a></div>
+</main>
+<script th:inline="javascript">
+  const needEmailCode = /*[[${needEmailCode}]]*/ false;
+  const needInvite = /*[[${needInvite}]]*/ false;
+  const minPassword = /*[[${minPassword}]]*/ 6;
+  let captchaId = '';
+  const message = document.getElementById('message');
+  const captchaImage = document.getElementById('captcha-image');
+
+  async function refreshCaptcha() {
+    try {
+      const res = await fetch('/api/auth/captcha');
+      const payload = await res.json();
+      captchaId = payload.data?.id || '';
+      captchaImage.src = payload.data?.image || '';
+    } catch (e) {
+      message.textContent = '验证码加载失败，请刷新页面重试';
+    }
+  }
+  captchaImage?.addEventListener('click', refreshCaptcha);
+  refreshCaptcha();
+
+  document.getElementById('send-code')?.addEventListener('click', async () => {
+    const email = document.getElementById('email').value.trim();
+    if (!email) { message.textContent = '请先填写邮箱'; return; }
+    try {
+      const res = await fetch('/api/auth/email-code', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      const payload = await res.json();
+      message.textContent = payload.code === 0 ? '验证码已发送，请查收邮箱' : (payload.message || '发送失败');
+    } catch (e) { message.textContent = '发送失败，请稍后再试'; }
+  });
+
+  document.getElementById('register-form')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    message.textContent = '';
+    const password = document.getElementById('password').value;
+    if (password.length < minPassword) { message.textContent = `密码至少 ${minPassword} 位`; return; }
+    const body = {
+      email: document.getElementById('email').value.trim(),
+      password,
+      emailCode: needEmailCode ? document.getElementById('emailCode').value.trim() : '',
+      inviteCode: needInvite ? document.getElementById('inviteCode').value.trim() : '',
+      captchaId,
+      captchaAnswer: document.getElementById('captchaAnswer').value.trim()
+    };
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const payload = await res.json();
+      if (payload.code === 0) {
+        window.location.assign('/');
+      } else {
+        message.textContent = payload.message || '注册失败';
+        refreshCaptcha();
+      }
+    } catch (e) {
+      message.textContent = '注册失败，请稍后再试';
+    }
+  });
+</script>
+</body>
+</html>

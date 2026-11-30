@@ -92,6 +92,8 @@ public class ThemeViewContextFactory {
         model.put("contributorFinder", contributorFinder(config));
         model.put("siteStatsFinder", siteStatsFinder(posts));
         model.put("momentFinder", momentFinder());
+        model.put("photoFinder", photoFinder());
+        model.put("linkFinder", linkFinder());
         model.put("links", linkList());
         model.put("groups", linkGroups());
         model.put("linkApplicationEnabled", true);
@@ -299,19 +301,50 @@ public class ThemeViewContextFactory {
             Map<String, Object> values = safeMap();
             for (ThemeSection section : group.sections()) {
                 for (ThemeField field : section.fields()) {
-                    String name = field.name();
-                    String prefix = group.key() + "_";
-                    String localName = name.startsWith(prefix) ? name.substring(prefix.length()) : name;
-                    values.put(localName, config.getOrDefault(name, field.defaultValue()));
+                    List<String> path = field.path() == null || field.path().isEmpty()
+                            ? List.of(group.key(), localFieldName(field.name(), group.key()))
+                            : field.path();
+                    List<String> relative = path.size() > 1 && group.key().equals(path.get(0))
+                            ? path.subList(1, path.size())
+                            : List.of(localFieldName(field.name(), group.key()));
+                    putNested(values, relative,
+                            config.getOrDefault(field.name(), field.defaultValue()));
                 }
             }
             grouped.put(group.key(), values);
         }
         // 即使数据库里只有部分分组，也保留基础分组，避免主题访问 theme.config.basic 时报空。
-        for (String key : List.of("basic", "header", "blog", "post", "home", "footer")) {
+        for (String key : List.of("basic", "header", "blog", "post", "home", "footer",
+                "sidebar", "style", "background", "featured", "social", "category", "tag",
+                "archive", "links", "feeds", "moments", "photos", "docs", "login")) {
             if (grouped.get(key) == null) grouped.put(key, safeMap());
         }
         return grouped;
+    }
+
+    private String localFieldName(String name, String groupKey) {
+        String prefix = groupKey == null ? "" : groupKey + "_";
+        return name != null && name.startsWith(prefix) ? name.substring(prefix.length()) : name;
+    }
+
+    private void putNested(Map<String, Object> target, List<String> path, Object value) {
+        if (path == null || path.isEmpty()) return;
+        Map<String, Object> cursor = target;
+        for (int i = 0; i < path.size() - 1; i++) {
+            String key = path.get(i);
+            Object existing = cursor.get(key);
+            Map<String, Object> child;
+            if (existing instanceof Map<?, ?> map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> typed = (Map<String, Object>) map;
+                child = typed;
+            } else {
+                child = safeMap();
+                cursor.put(key, child);
+            }
+            cursor = child;
+        }
+        cursor.put(path.get(path.size() - 1), value);
     }
 
     private Map<String, Object> siteObject(Map<String, String> config, List<Map<String, Object>> posts) {
@@ -345,7 +378,7 @@ public class ThemeViewContextFactory {
     private String version() {
         if (appVersion != null && !appVersion.isBlank()) return appVersion;
         String manifest = getClass().getPackage().getImplementationVersion();
-        return manifest == null || manifest.isBlank() ? "1.27.3" : manifest;
+        return manifest == null || manifest.isBlank() ? "1.27.4" : manifest;
     }
 
     private Map<String, Object> primaryMenu() {
@@ -410,6 +443,20 @@ public class ThemeViewContextFactory {
                 return page(filtered, page, size, "", "/");
             }
 
+            public PageResult<Map<String, Object>> list(int page, int size) {
+                return list(Map.of("page", page, "size", size));
+            }
+
+            public Map<String, Object> getByName(String name) {
+                if (name == null || name.isBlank()) return null;
+                return source.stream().filter(post -> {
+                    Object metadata = post.get("metadata");
+                    if (!(metadata instanceof Map<?, ?> meta)) return false;
+                    String candidate = stringValue(meta.get("name"));
+                    return name.equals(candidate) || name.equals(stringValue(meta.get("id")));
+                }).findFirst().orElse(null);
+            }
+
             public Cursor cursor(String name) {
                 Long id = idFromName(name);
                 return new Cursor(source, id);
@@ -434,6 +481,17 @@ public class ThemeViewContextFactory {
             public List<Map<String, Object>> listAll() {
                 return tagList(posts);
             }
+
+            public PageResult<Map<String, Object>> list(int page, int size) {
+                return page(tagList(posts), page, size, "/tags", "/tags/page/");
+            }
+
+            public Map<String, Object> getByName(String name) {
+                return tagList(posts).stream()
+                        .filter(tag -> name != null && name.equals(stringValue(
+                                ((Map<?, ?>) tag.get("spec")).get("displayName"))))
+                        .findFirst().orElse(null);
+            }
         };
     }
 
@@ -446,8 +504,16 @@ public class ThemeViewContextFactory {
 
     private Object categoryFinder(List<Map<String, Object>> posts) {
         return new Object() {
+            public List<Map<String, Object>> listAll() {
+                return categoryList(posts);
+            }
+
             public List<Map<String, Object>> listAsTree() {
                 return categoryList(posts);
+            }
+
+            public PageResult<Map<String, Object>> list(int page, int size) {
+                return page(categoryList(posts), page, size, "/categories", "/categories/page/");
             }
 
             public List<Map<String, Object>> getBreadcrumbs(String name) {
@@ -484,6 +550,33 @@ public class ThemeViewContextFactory {
         return new Object() {
             public Map<String, Object> getContributor(String name) {
                 return contributor(name, config);
+            }
+        };
+    }
+
+    private Object linkFinder() {
+        return new Object() {
+            public int count() {
+                return linkList().size();
+            }
+
+            public List<Map<String, Object>> groupBy() {
+                return linkGroups();
+            }
+
+            public List<Map<String, Object>> random(Integer count) {
+                List<Map<String, Object>> links = new ArrayList<>(linkList());
+                java.util.Collections.shuffle(links);
+                int limit = count == null ? 10 : Math.max(0, count);
+                return links.size() <= limit ? links : links.subList(0, limit);
+            }
+        };
+    }
+
+    private Object photoFinder() {
+        return new Object() {
+            public PageResult<Map<String, Object>> list(int page, int size) {
+                return photoPage(page, size, null);
             }
         };
     }
@@ -591,6 +684,13 @@ public class ThemeViewContextFactory {
 
             public String list(String group) {
                 return "/photos?group=" + uri(group);
+            }
+
+            public String detail(Map<String, Object> photo) {
+                // 当前公开路由没有单独相册详情页，回到相册列表并按名称定位即可。
+                Object metadata = photo == null ? null : photo.get("metadata");
+                String name = metadata instanceof Map<?, ?> meta ? stringValue(meta.get("name")) : "";
+                return name.isBlank() ? "/photos" : "/photos?photo=" + uri(name);
             }
         };
     }
@@ -921,6 +1021,9 @@ public class ThemeViewContextFactory {
             this.totalPages = totalPages;
         }
 
+        public boolean isFirst() { return page <= 1; }
+        public boolean isLast() { return page >= totalPages; }
+        public boolean isEmpty() { return items == null || items.isEmpty(); }
         public boolean hasPrevious() { return page > 1; }
         public boolean hasNext() { return page < totalPages; }
         public long totalElements() { return total; }

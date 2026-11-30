@@ -12,17 +12,20 @@ const router = useRouter()
 const collapsed = ref(localStorage.getItem('admin_sidebar_collapsed') === '1')
 const mobileOpen = ref(false)
 
+const themeCapabilities = ref({})
+const capabilitiesLoaded = ref(false)
+
 const sections = [
   { key: 'dashboard', label: '仪表盘', to: '/admin', icon: 'dashboard' },
   { key: 'profile', label: '个人中心', to: '/admin/profile', icon: 'profile', permissions: ['system:profile'] },
   { key: 'my-posts', label: '我的文章', to: '/admin/my-posts', icon: 'posts', permissions: ['system:my-posts'] },
-  { key: 'article-comments', label: '文章评论', to: '/admin/article-comments', icon: 'comments', permissions: ['system:my-comments'] },
+  { key: 'article-comments', label: '文章评论', to: '/admin/article-comments', icon: 'comments', permissions: ['system:my-comments'], capability: 'comments' },
   { key: 'manage-posts', label: '文章管理', to: '/admin/manage/posts', icon: 'posts', permissions: ['system:posts'] },
-  { key: 'manage-extensions', label: '扩展内容', to: '/admin/extensions', icon: 'themes', permissions: ['system:settings'] },
-  { key: 'manage-comments', label: '评论管理', to: '/admin/manage/comments', icon: 'comments', permissions: ['system:comments'] },
+  { key: 'manage-extensions', label: '扩展内容', to: '/admin/extensions', icon: 'themes', permissions: ['system:settings'], capability: 'extensions' },
+  { key: 'manage-comments', label: '评论管理', to: '/admin/manage/comments', icon: 'comments', permissions: ['system:comments'], capability: 'comments' },
   { key: 'manage-tags', label: '标签管理', to: '/admin/manage/tags', icon: 'tags', permissions: ['system:tags'] },
-  { key: 'manage-announcements', label: '公告管理', to: '/admin/manage/announcements', icon: 'announcements', permissions: ['system:announcements'] },
-  { key: 'manage-navigation', label: '导航管理', to: '/admin/manage/navigation', icon: 'navigation', permissions: ['system:navigation'] },
+  { key: 'manage-announcements', label: '公告管理', to: '/admin/manage/announcements', icon: 'announcements', permissions: ['system:announcements'], capability: 'announcement' },
+  { key: 'manage-navigation', label: '导航管理', to: '/admin/manage/navigation', icon: 'navigation', permissions: ['system:navigation'], capability: 'navigation' },
   { key: 'manage-users', label: '用户管理', to: '/admin/manage/users', icon: 'users', permissions: ['system:users'] },
   { key: 'manage-storage', label: '存储管理', to: '/admin/manage/storage', icon: 'storage', permissions: ['system:storage'] },
   { key: 'roles', label: '角色权限', to: '/admin/roles', icon: 'roles', permissions: ['system:roles'] },
@@ -32,12 +35,30 @@ const sections = [
   { key: 'settings', label: '站点设置', to: '/admin/settings', icon: 'settings', permissions: ['system:settings'] }
 ]
 
+function capabilityAllows(key) {
+  if (!key || !capabilitiesLoaded.value) return true
+  return themeCapabilities.value[key] !== false
+}
+
+async function loadThemeCapabilities() {
+  try {
+    const res = await http.get('/admin/themes')
+    const active = (res.data?.themes || []).find((theme) => theme.active)
+    themeCapabilities.value = active?.capabilities || {}
+  } catch (e) {
+    themeCapabilities.value = {}
+  } finally {
+    capabilitiesLoaded.value = true
+  }
+}
+
 function sectionByKey(key) {
   return sections.find((item) => item.key === key)
 }
 
 function visibleSection(section) {
   return section && (!section.permissions || hasAnyPermission(section.permissions))
+    && capabilityAllows(section.capability)
 }
 
 const visibleSections = computed(() => sections.filter(visibleSection))
@@ -145,9 +166,9 @@ const sectionTabs = {
   'site-info': [
     { key: 'basic', label: '基础信息' },
     { key: 'appearance', label: '品牌与关于' },
-    { key: 'music', label: '站点音乐' },
+    { key: 'music', label: '站点音乐', capability: 'music' },
     { key: 'footer', label: '页脚与联系' },
-    { key: 'advanced', label: '高级与代码' }
+    { key: 'advanced', label: '高级与代码', capability: 'customCode' }
   ],
   notifications: [
     { key: 'all', label: '全部通知' },
@@ -205,8 +226,9 @@ const roleLabel = computed(() => state.user?.roleName || (state.user?.role === '
 
 const tabs = computed(() => {
   const list = sectionTabs[currentSection.value?.key] || []
-  if (currentSection.value?.key !== 'dashboard') return list
-  return list.filter((tab) => tab.key !== 'attention' || canManageContent.value)
+  const filtered = list.filter((tab) => capabilityAllows(tab.capability))
+  if (currentSection.value?.key !== 'dashboard') return filtered
+  return filtered.filter((tab) => tab.key !== 'attention' || canManageContent.value)
 })
 
 watch(() => currentSection.value?.key, (key) => {
@@ -270,7 +292,10 @@ function onKeydown(e) {
 watch(() => route.path, () => {
   mobileOpen.value = false
 })
-onMounted(() => document.addEventListener('keydown', onKeydown))
+onMounted(() => {
+  document.addEventListener('keydown', onKeydown)
+  loadThemeCapabilities()
+})
 onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 </script>
 

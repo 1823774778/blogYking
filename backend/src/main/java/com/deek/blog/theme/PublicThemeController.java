@@ -188,6 +188,8 @@ public class PublicThemeController {
     @GetMapping({"/register", "/register/"})
     public ResponseEntity<String> register() {
         Map<String, Object> model = authModel();
+        // Cosolar 的 signup.html 依赖 Halo 的表单 BindStatus，当前运行时没有 Spring MVC 表单绑定；
+        // 主题没有自己的 register.html 时，交给通用回退页，避免注册入口 500。
         return render("register", model);
     }
 
@@ -258,6 +260,14 @@ public class PublicThemeController {
                     Integer.parseInt(config.getOrDefault("registrationMinPasswordLength", "6"))));
         } catch (NumberFormatException ignored) {
         }
+        model.put("authProvider", Map.of("spec", Map.of(
+                "authenticationUrl", "/login",
+                "method", "post",
+                "rememberMeSupport", false
+        )));
+        model.put("fragmentTemplateName", "login_local");
+        model.put("formAuthProviders", List.of());
+        model.put("rememberMe", false);
         model.put("siteConfig", config);
         model.put("registrationOpen", registrationOpen);
         model.put("needEmailCode", needEmailCode);

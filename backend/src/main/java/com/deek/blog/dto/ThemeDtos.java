@@ -14,7 +14,8 @@ public final class ThemeDtos {
 
     public record ThemeField(String name, String label, String type, Object defaultValue,
                              List<ThemeOption> options, String help, String placeholder,
-                             boolean required, String condition, Double min, Double max, Double step) {
+                             boolean required, String condition, Double min, Double max, Double step,
+                             List<String> path) {
     }
 
     public record ThemeSection(String title, String description, List<ThemeField> fields) {
@@ -27,7 +28,8 @@ public final class ThemeDtos {
                                String description, String homepage, String repository, String issues,
                                String license, String requiresVersion, String previewUrl, String logoUrl,
                                String storagePath, String packageName, String source, boolean renderable,
-                               boolean active, LocalDateTime installedAt, LocalDateTime updatedAt) {
+                               boolean active, LocalDateTime installedAt, LocalDateTime updatedAt,
+                               Map<String, Boolean> capabilities) {
     }
 
     public record ThemeDetail(ThemeSummary theme, List<ThemeGroup> groups, Map<String, Object> settings,
