@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="|瞬间 - ${site.title}|">瞬间</title>
+  <link rel="stylesheet" href="/theme-runtime/fallback.css" />
+</head>
+<body>
+<header class="fb-header">
+  <div class="fb-header-inner">
+    <a class="fb-brand" href="/" th:text="${site.title}">站点</a>
+    <nav class="fb-nav"><a href="/">首页</a><a href="/photos">相册</a></nav>
+  </div>
+</header>
+<main class="fb-main">
+  <p class="fb-kicker">Moments</p>
+  <h1>瞬间</h1>
+  <p class="fb-notice" th:if="${fallbackMessage != null}" th:text="${fallbackMessage}"></p>
+  <div class="fb-empty" th:if="${moments == null or moments.isEmpty()}">还没有发布瞬间。</div>
+  <section class="fb-card" th:if="${moments != null and !moments.isEmpty()}" th:each="moment : ${moments.items}">
+    <div class="fb-meta">
+      <span th:text="${moment.owner.displayName}">站长</span>
+      <span th:text="| · ${#dates.format(moment.spec.creationTime, 'yyyy-MM-dd HH:mm')}">时间</span>
+    </div>
+    <div class="fb-content" style="margin-top:10px" th:utext="${moment.spec.content.html}"></div>
+  </section>
+  <div class="fb-pagination" th:if="${moments != null and moments.totalPages > 1}">
+    <span th:if="${moments.hasPrevious()}"><a th:href="${moments.prevUrl}">上一页</a></span>
+    <span th:text="|第 ${moments.page} / ${moments.totalPages} 页|"></span>
+    <span th:if="${moments.hasNext()}"><a th:href="${moments.nextUrl}">下一页</a></span>
+  </div>
+</main>
+<footer class="fb-footer" th:text="|© ${site.title}|">© 站点</footer>
+</body>
+</html>

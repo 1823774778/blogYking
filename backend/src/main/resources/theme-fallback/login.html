@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="|登录 - ${site.title}|">登录</title>
+  <link rel="stylesheet" href="/theme-runtime/fallback.css" />
+</head>
+<body>
+<header class="fb-header">
+  <div class="fb-header-inner">
+    <a class="fb-brand" href="/" th:text="${site.title}">站点</a>
+    <nav class="fb-nav"><a href="/">返回首页</a></nav>
+  </div>
+</header>
+<main class="fb-main" style="max-width:480px">
+  <p class="fb-kicker">Account</p>
+  <h1>登录</h1>
+  <p class="fb-muted">登录后即可评论、收藏文章并进入个人中心。</p>
+  <div class="fb-notice" th:if="${param.error != null and param.error.length > 0}">账号或密码不正确，请重试。</div>
+  <form th:action="@{/login}" method="post">
+    <label class="fb-muted" for="username">邮箱或用户名</label>
+    <input class="fb-input" id="username" name="username" type="text" autocomplete="username" required />
+    <label class="fb-muted" for="password">密码</label>
+    <input class="fb-input" id="password" name="password" type="password" autocomplete="current-password" required />
+    <button class="fb-button" type="submit">登录</button>
+  </form>
+  <p class="fb-muted" style="margin-top:18px">
+    <span th:if="${registrationOpen}">还没有账号？<a class="fb-link" href="/register">立即注册</a> · </span>
+    <a class="fb-link" href="/forgot-password">忘记密码</a>
+  </p>
+</main>
+<footer class="fb-footer" th:text="|© ${site.title}|">© 站点</footer>
+</body>
+</html>

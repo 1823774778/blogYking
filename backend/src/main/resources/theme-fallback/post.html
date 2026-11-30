@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="|${post.spec.title} - ${site.title}|">文章</title>
+  <link rel="stylesheet" href="/theme-runtime/fallback.css" />
+</head>
+<body>
+<header class="fb-header">
+  <div class="fb-header-inner">
+    <a class="fb-brand" href="/" th:text="${site.title}">站点</a>
+    <nav class="fb-nav"><a href="/">返回首页</a><a href="/archives">归档</a></nav>
+  </div>
+</header>
+<main class="fb-main">
+  <p class="fb-kicker" th:text="${#dates.format(post.spec.publishTime, 'yyyy-MM-dd')}">2026-01-01</p>
+  <h1 th:text="${post.spec.title}">文章标题</h1>
+  <p class="fb-muted" th:if="${post.spec.excerpt != null and !post.spec.excerpt.raw.isBlank()}" th:text="${post.spec.excerpt.raw}"></p>
+  <div class="fb-content" th:utext="${post.content.content}"></div>
+  <div class="fb-chips" th:if="${post.tags != null and !post.tags.isEmpty()}">
+    <a class="fb-chip" th:each="tag : ${post.tags}" th:href="${'/tags/' + tag.spec.slug}" th:text="${tag.spec.displayName}">标签</a>
+  </div>
+</main>
+<footer class="fb-footer" th:text="|© ${site.title}|">© 站点</footer>
+</body>
+</html>

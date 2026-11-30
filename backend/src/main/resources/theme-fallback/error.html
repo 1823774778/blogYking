@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="|页面暂时无法显示 - ${site.title}|">页面暂时无法显示</title>
+  <link rel="stylesheet" href="/theme-runtime/fallback.css" />
+</head>
+<body>
+<header class="fb-header">
+  <div class="fb-header-inner">
+    <a class="fb-brand" href="/" th:text="${site.title}">站点</a>
+    <nav class="fb-nav"><a href="/">返回首页</a></nav>
+  </div>
+</header>
+<main class="fb-main">
+  <p class="fb-kicker">Fallback</p>
+  <h1>这个页面暂时无法显示</h1>
+  <p class="fb-muted">当前主题没有提供对应模板，或模板使用了本站暂不支持的写法。站点已自动切换到通用页面，其他页面不受影响。</p>
+  <p class="fb-notice" th:if="${fallbackMessage != null}" th:text="${fallbackMessage}"></p>
+  <p><a class="fb-link" href="/">返回首页</a> · <a class="fb-link" href="/archives">查看归档</a></p>
+</main>
+<footer class="fb-footer" th:text="|© ${site.title}|">© 站点</footer>
+</body>
+</html>

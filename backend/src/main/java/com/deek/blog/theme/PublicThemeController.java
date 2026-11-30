@@ -17,6 +17,8 @@ import com.deek.blog.service.SiteConfigService;
 import com.deek.blog.service.ThemeService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
@@ -34,6 +36,8 @@ import java.util.Map;
 /** 公开前台只由主题模板渲染，Vue 仅保留在 /admin。 */
 @RestController
 public class PublicThemeController {
+
+    private static final Logger log = LoggerFactory.getLogger(PublicThemeController.class);
 
     private final ThemeService themeService;
     private final ThemeRuntimeService runtimeService;
@@ -340,13 +344,26 @@ public class PublicThemeController {
             html = htmlRewriter.rewrite(html, theme.getId());
             return ResponseEntity.ok().contentType(new MediaType("text", "html", StandardCharsets.UTF_8)).body(html);
         } catch (Exception e) {
-            // 前台不再回退 Vue；模板异常返回明确的服务端错误页。
-            return ResponseEntity.status(500)
-                    .contentType(new MediaType("text", "html", StandardCharsets.UTF_8))
-                    .body("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"UTF-8\">"
-                            + "<title>页面暂时不可用</title></head><body>"
-                            + "<h1>页面暂时不可用</h1><p>主题渲染遇到问题，请稍后刷新，或联系站长。</p>"
-                            + "<p><a href=\"/\">返回首页</a></p></body></html>");
+            // 主题自身模板报错时，不再把通用错误页直接丢给访客；先尝试同名通用页，再退到通用错误页。
+            try {
+                BlogTheme theme = active();
+                log.warn("主题 {} 渲染 {} 失败，已切换到通用兜底页：{}", theme.getId(), template, e.getMessage());
+                Map<String, Object> fallbackModel = new java.util.LinkedHashMap<>(model);
+                fallbackModel.put("fallbackMessage", "当前主题缺少或无法渲染此页面，已使用站点通用页面。");
+                String html = runtimeService.renderFallback(template, fallbackModel, Locale.SIMPLIFIED_CHINESE);
+                html = htmlRewriter.rewrite(html, theme.getId());
+                return ResponseEntity.ok()
+                        .contentType(new MediaType("text", "html", StandardCharsets.UTF_8))
+                        .body(html);
+            } catch (Exception fallbackError) {
+                log.error("通用兜底页也渲染失败", fallbackError);
+                return ResponseEntity.status(500)
+                        .contentType(new MediaType("text", "html", StandardCharsets.UTF_8))
+                        .body("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"UTF-8\">"
+                                + "<title>页面暂时不可用</title></head><body>"
+                                + "<h1>页面暂时不可用</h1><p>站点正在维护，请稍后刷新，或联系站长。</p>"
+                                + "<p><a href=\"/\">返回首页</a></p></body></html>");
+            }
         }
     }
 }

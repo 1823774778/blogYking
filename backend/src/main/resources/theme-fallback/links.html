@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="|友情链接 - ${site.title}|">友情链接</title>
+  <link rel="stylesheet" href="/theme-runtime/fallback.css" />
+</head>
+<body>
+<header class="fb-header">
+  <div class="fb-header-inner">
+    <a class="fb-brand" href="/" th:text="${site.title}">站点</a>
+    <nav class="fb-nav"><a href="/">首页</a><a href="/links/apply">申请友链</a></nav>
+  </div>
+</header>
+<main class="fb-main">
+  <p class="fb-kicker">Links</p>
+  <h1>友情链接</h1>
+  <p class="fb-notice" th:if="${fallbackMessage != null}" th:text="${fallbackMessage}"></p>
+  <div class="fb-empty" th:if="${groups == null or groups.isEmpty()}">还没有添加友链。</div>
+  <section th:if="${groups != null and !groups.isEmpty()}" th:each="group : ${groups}">
+    <h2 th:if="${group.spec.displayName != null and !group.spec.displayName.isBlank()}" th:text="${group.spec.displayName}">分组</h2>
+    <div class="fb-grid">
+      <a class="fb-card" th:each="link : ${group.links}" th:href="${link.spec.url}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">
+        <strong th:text="${link.spec.displayName}">站点</strong>
+        <p class="fb-muted" style="margin:6px 0 0" th:text="${link.spec.description}">描述</p>
+      </a>
+    </div>
+  </section>
+</main>
+<footer class="fb-footer" th:text="|© ${site.title}|">© 站点</footer>
+</body>
+</html>

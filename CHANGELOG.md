@@ -1,5 +1,14 @@
 # 更新日志
 
+## 1.27.7 — 2026-11-30
+
+### 任意 Halo 2 主题通用兼容层
+
+- 修复主题设置解析丢失普通字段、嵌套分组默认值、`array/repeater` 子字段默认结构的问题。
+- 修复主题包误读 `.vscode/settings.json`、空 `class` 导致设置分组为空的问题。
+- Halo 时间字段统一为 `Instant`，补齐 `postFinder.archives()`、`site.url` 空值兜底等通用能力。
+- 使用独立 jar 实测 Cosolar、Mochi、Anatole、Casper、Higan、Modern Starter、Earth、Sora、Aurora、Hao、Chirpy，公开路由全部 200。
+
 ## 1.27.6 — 2026-11-30
 
 ### 补齐初始化页与剩余公共页兜底

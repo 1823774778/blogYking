@@ -213,10 +213,17 @@ public class ThemePreviewController {
             html = htmlRewriter.rewrite(html, id);
             return ResponseEntity.ok().contentType(new MediaType("text", "html", java.nio.charset.StandardCharsets.UTF_8))
                     .body(html);
-        } catch (BizException e) {
-            return ResponseEntity.badRequest().contentType(MediaType.TEXT_HTML).body(error(e.getMessage()));
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().contentType(MediaType.TEXT_HTML).body(error(e.getMessage()));
+            try {
+                Map<String, Object> fallbackModel = new java.util.LinkedHashMap<>(model);
+                fallbackModel.put("fallbackMessage", "该主题缺少或无法渲染此页面，显示站点通用预览页。");
+                String html = runtimeService.renderFallback(template, fallbackModel, Locale.SIMPLIFIED_CHINESE);
+                html = htmlRewriter.rewrite(html, id);
+                return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(html);
+            } catch (Exception fallbackError) {
+                return ResponseEntity.internalServerError().contentType(MediaType.TEXT_HTML)
+                        .body(error(e.getMessage()));
+            }
         }
     }
 

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="|相册 - ${site.title}|">相册</title>
+  <link rel="stylesheet" href="/theme-runtime/fallback.css" />
+</head>
+<body>
+<header class="fb-header">
+  <div class="fb-header-inner">
+    <a class="fb-brand" href="/" th:text="${site.title}">站点</a>
+    <nav class="fb-nav"><a href="/">首页</a><a href="/moments">瞬间</a></nav>
+  </div>
+</header>
+<main class="fb-main">
+  <p class="fb-kicker">Gallery</p>
+  <h1>相册</h1>
+  <p class="fb-notice" th:if="${fallbackMessage != null}" th:text="${fallbackMessage}"></p>
+  <div class="fb-empty" th:if="${photos == null or photos.isEmpty()}">相册还是空的。</div>
+  <div class="fb-grid" th:if="${photos != null and !photos.isEmpty()}">
+    <figure th:each="photo : ${photos.items}" style="margin:0">
+      <img class="fb-thumb" th:src="${photo.spec.cover}" th:alt="${photo.spec.displayName}" loading="lazy" />
+      <figcaption class="fb-meta" th:text="${photo.spec.displayName}">照片</figcaption>
+    </figure>
+  </div>
+  <div class="fb-pagination" th:if="${photos != null and photos.totalPages > 1}">
+    <span th:if="${photos.hasPrevious()}"><a th:href="${photos.prevUrl}">上一页</a></span>
+    <span th:text="|第 ${photos.page} / ${photos.totalPages} 页|"></span>
+    <span th:if="${photos.hasNext()}"><a th:href="${photos.nextUrl}">下一页</a></span>
+  </div>
+</main>
+<footer class="fb-footer" th:text="|© ${site.title}|">© 站点</footer>
+</body>
+</html>

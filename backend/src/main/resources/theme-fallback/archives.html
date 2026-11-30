@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="|归档 - ${site.title}|">归档</title>
+  <link rel="stylesheet" href="/theme-runtime/fallback.css" />
+</head>
+<body>
+<header class="fb-header">
+  <div class="fb-header-inner">
+    <a class="fb-brand" href="/" th:text="${site.title}">站点</a>
+    <nav class="fb-nav"><a href="/">首页</a><a href="/tags">标签</a><a href="/categories">分类</a></nav>
+  </div>
+</header>
+<main class="fb-main">
+  <p class="fb-kicker">Archive</p>
+  <h1>归档</h1>
+  <p class="fb-notice" th:if="${fallbackMessage != null}" th:text="${fallbackMessage}"></p>
+  <div class="fb-empty" th:if="${archives == null or archives.isEmpty()}">还没有可归档的文章。</div>
+  <section th:if="${archives != null and !archives.isEmpty()}" th:each="archive : ${archives.items}">
+    <h2 th:text="${archive.year}">2026</h2>
+    <div th:each="month : ${archive.months}">
+      <p class="fb-muted" th:text="${month.name}">1 月</p>
+      <ol class="fb-list">
+        <li th:each="post : ${month.posts}">
+          <a class="fb-item-title" th:href="${post.status.permalink}" th:text="${post.spec.title}">文章标题</a>
+          <div class="fb-meta" th:text="${#dates.format(post.spec.publishTime, 'yyyy-MM-dd')}">2026-01-01</div>
+        </li>
+      </ol>
+    </div>
+  </section>
+</main>
+<footer class="fb-footer" th:text="|© ${site.title}|">© 站点</footer>
+</body>
+</html>

@@ -33,6 +33,7 @@ public class ThemeRuntimeService {
 
     private final ThemeService themeService;
     private final Map<String, EngineHolder> engines = new ConcurrentHashMap<>();
+    private volatile SpringTemplateEngine fallbackEngine;
 
     public ThemeRuntimeService(ThemeService themeService) {
         this.themeService = themeService;
@@ -44,18 +45,7 @@ public class ThemeRuntimeService {
         if (templates == null) throw new BizException("主题还没有 templates 目录");
         try {
             SpringTemplateEngine engine = engine(theme, templates).engine();
-            org.thymeleaf.context.AbstractContext context;
-            var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-            if (attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet && servlet.getResponse() != null) {
-                JakartaServletWebApplication application = JakartaServletWebApplication
-                        .buildApplication(servlet.getRequest().getServletContext());
-                // Halo 主题经常写 param.error.size() / #lists.toList(param.applied)，
-                // Halo 的参数表在缺省时返回空数组；Servlet 原生返回 null，这里补成空数组。
-                HttpServletRequest compatibleRequest = new EmptyParameterRequest(servlet.getRequest());
-                context = new WebContext(application.buildExchange(compatibleRequest, servlet.getResponse()), locale);
-            } else {
-                context = new Context(locale);
-            }
+            org.thymeleaf.context.AbstractContext context = context(locale);
             context.setVariables(variables);
             return engine.process(template, context);
         } catch (BizException e) {
@@ -63,6 +53,63 @@ public class ThemeRuntimeService {
         } catch (Exception e) {
             log.warn("主题 {} 渲染 {} 失败", theme.getId(), template, e);
             throw new BizException("主题渲染失败：" + e.getMessage());
+        }
+    }
+
+    /** 主题模板自身异常时，用类路径通用页接管，保证前台不返回“页面暂时不可用”。 */
+    public String renderFallback(String template, Map<String, Object> variables, java.util.Locale locale) {
+        String selected = hasFallbackTemplate(template) ? template : "error";
+        try {
+            SpringTemplateEngine engine = fallbackEngine();
+            org.thymeleaf.context.AbstractContext context = context(locale);
+            context.setVariables(variables);
+            return engine.process(selected, context);
+        } catch (Exception e) {
+            log.error("通用兜底模板 {} 渲染失败", selected, e);
+            throw new BizException("通用页面渲染失败：" + e.getMessage());
+        }
+    }
+
+    public boolean hasFallbackTemplate(String name) {
+        if (name == null || name.isBlank()) return false;
+        ClassLoader loader = ThemeRuntimeService.class.getClassLoader();
+        return loader.getResource("theme-fallback/" + name + ".html") != null;
+    }
+
+    private org.thymeleaf.context.AbstractContext context(java.util.Locale locale) {
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet
+                && servlet.getResponse() != null) {
+            JakartaServletWebApplication application = JakartaServletWebApplication
+                    .buildApplication(servlet.getRequest().getServletContext());
+            // Halo 主题经常写 param.error.size() / #lists.toList(param.applied)，
+            // Halo 的参数表在缺省时返回空数组；Servlet 原生返回 null，这里补成空数组。
+            HttpServletRequest compatibleRequest = new EmptyParameterRequest(servlet.getRequest());
+            return new WebContext(application.buildExchange(compatibleRequest, servlet.getResponse()), locale);
+        }
+        return new Context(locale);
+    }
+
+    private SpringTemplateEngine fallbackEngine() {
+        SpringTemplateEngine current = fallbackEngine;
+        if (current != null) return current;
+        synchronized (this) {
+            if (fallbackEngine != null) return fallbackEngine;
+            ClassLoaderTemplateResolver resolver = new ClassLoaderTemplateResolver();
+            resolver.setPrefix("theme-fallback/");
+            resolver.setSuffix(".html");
+            resolver.setTemplateMode(TemplateMode.HTML);
+            resolver.setCharacterEncoding("UTF-8");
+            resolver.setCacheable(false);
+            resolver.setCheckExistence(true);
+            resolver.setOrder(1);
+
+            SpringTemplateEngine engine = new SpringTemplateEngine();
+            engine.setTemplateResolver(resolver);
+            engine.setEnableSpringELCompiler(false);
+            engine.setAdditionalDialects(Set.of(new HaloDialect("fallback")));
+            fallbackEngine = engine;
+            return engine;
         }
     }
 

@@ -333,6 +333,7 @@ public class ThemeService {
     private PackageContent readPackage(MultipartFile file) throws IOException {
         String manifestText = null;
         String settingsText = null;
+        int settingsRank = 99;
         byte[] preview = null;
         String previewName = null;
         int previewRank = 99;
@@ -356,10 +357,30 @@ public class ThemeService {
                     manifestText = new String(readLimited(zip, MAX_META_FILE), StandardCharsets.UTF_8);
                     continue;
                 }
-                if ((lower.equals("settings.yaml") || lower.endsWith("/settings.yaml")
-                        || lower.equals("settings.json") || lower.endsWith("/settings.json"))
-                        && settingsText == null) {
+                String cleaned = name.startsWith("./") ? name.substring(2) : name;
+                boolean settingsFile = cleaned.equalsIgnoreCase("settings.yaml")
+                        || cleaned.equalsIgnoreCase("settings.json")
+                        || cleaned.equalsIgnoreCase("settings.yml");
+                boolean nestedSettings = false;
+                int slash = cleaned.indexOf('/');
+                if (slash > 0) {
+                    String dir = cleaned.substring(0, slash);
+                    String fileName = cleaned.substring(slash + 1);
+                    // 只接受主题包根目录或单层主题目录下的 settings.yaml，
+                    // 避免把 .vscode/settings.json、docs/settings.yaml 当成主题设置。
+                    nestedSettings = !dir.startsWith(".")
+                            && (fileName.equalsIgnoreCase("settings.yaml")
+                            || fileName.equalsIgnoreCase("settings.json")
+                            || fileName.equalsIgnoreCase("settings.yml"));
+                }
+                int settingsFileRank = settingsFile ? 0 : (nestedSettings ? 1 : 99);
+                if (settingsFileRank < settingsRank) {
                     settingsText = new String(readLimited(zip, MAX_META_FILE), StandardCharsets.UTF_8);
+                    settingsRank = settingsFileRank;
+                    continue;
+                }
+                if (settingsFile || nestedSettings) {
+                    drain(zip);
                     continue;
                 }
                 if (isImage(lower)) {

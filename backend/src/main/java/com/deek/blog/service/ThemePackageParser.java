@@ -84,8 +84,14 @@ public class ThemePackageParser {
             String label = firstText(form.get("label"), "主题设置");
             MutableSection current = new MutableSection("", "");
             List<MutableSection> sections = new ArrayList<>();
-            walkForm(form.get("formSchema"), current, sections, defaults, key, seenNames, List.of(key));
+            walkForm(form.get("formSchema"), current, sections, defaults, key, seenNames, List.of(key),
+                    Map.of());
             List<ThemeSection> result = new ArrayList<>();
+            // 默认 section 里的字段不能被后面的 group/section 挤掉。
+            if (!current.fields.isEmpty() && !sections.contains(current)) {
+                result.add(new ThemeSection(current.title, current.description,
+                        List.copyOf(current.fields)));
+            }
             for (MutableSection section : sections) {
                 if (!section.fields.isEmpty()) {
                     result.add(new ThemeSection(section.title, section.description,
@@ -107,10 +113,11 @@ public class ThemePackageParser {
 
     private void walkForm(Object node, MutableSection current, List<MutableSection> sections,
                           Map<String, Object> defaults, String groupKey,
-                          Map<String, String> seenNames, List<String> pathPrefix) {
+                          Map<String, String> seenNames, List<String> pathPrefix,
+                          Map<String, Object> inherited) {
         if (node instanceof List<?> list) {
             for (Object child : list) {
-                walkForm(child, current, sections, defaults, groupKey, seenNames, pathPrefix);
+                walkForm(child, current, sections, defaults, groupKey, seenNames, pathPrefix, inherited);
             }
             return;
         }
@@ -130,7 +137,32 @@ public class ThemePackageParser {
                 sections.add(groupSection);
                 Object children = item.get("children");
                 if (children != null) {
-                    walkForm(children, groupSection, sections, defaults, groupKey, seenNames, nextPath);
+                    walkForm(children, groupSection, sections, defaults, groupKey, seenNames, nextPath,
+                            map(item.get("value")));
+                }
+                // FormKit 的 group value 里可能出现没有对应子字段的键（例如主题作者临时注释掉了
+                // postWidgets 的输入框，但模板仍在读取它）。这些键也要进入 settings，
+                // 否则 theme.config.sidebar.widgets.postWidgets 会是 null。
+                Map<String, Object> groupValues = map(item.get("value"));
+                for (Map.Entry<String, Object> entry : groupValues.entrySet()) {
+                    String key = entry.getKey();
+                    boolean exists = false;
+                    for (ThemeField field : groupSection.fields) {
+                        List<String> fieldPath = field.path();
+                        if (fieldPath != null && !fieldPath.isEmpty()
+                                && key.equals(fieldPath.get(fieldPath.size() - 1))) {
+                            exists = true;
+                            break;
+                        }
+                    }
+                    if (!exists) {
+                        ThemeField hidden = new ThemeField(key, key, "hidden",
+                                normalizeComplexDefault("json", entry.getValue()),
+                                List.of(), "", null, false, null, null, null, null,
+                                appendPath(nextPath, key));
+                        groupSection.fields.add(hidden);
+                        defaults.put(key, hidden.defaultValue());
+                    }
                 }
                 return;
             }
@@ -138,6 +170,17 @@ public class ThemePackageParser {
             ThemeField field = toField(formkit, item, appendPath(pathPrefix,
                     firstText(item.get("name"))));
             if (field != null) {
+                // FormKit 的 group 可以把整组默认值写在父级 value 里；
+                // 子字段没写 value 时继承父级对应键，否则 theme.config.sidebar.widgets.postWidgets 会是 null。
+                if (!item.containsKey("value") && inherited != null) {
+                    Object inheritedValue = inherited.get(field.name());
+                    if (inheritedValue != null) {
+                        field = new ThemeField(field.name(), field.label(), field.type(),
+                                normalizeComplexDefault(field.type(), inheritedValue),
+                                field.options(), field.help(), field.placeholder(), field.required(),
+                                field.condition(), field.min(), field.max(), field.step(), field.path());
+                    }
+                }
                 field = ensureUniqueName(field, groupKey, seenNames);
                 if (current.fields.isEmpty() && current.title.isBlank() && sections.isEmpty()) {
                     current.title = "";
@@ -160,7 +203,7 @@ public class ThemePackageParser {
 
         Object children = item.get("children");
         if (children != null) {
-            walkForm(children, current, sections, defaults, groupKey, seenNames, pathPrefix);
+            walkForm(children, current, sections, defaults, groupKey, seenNames, pathPrefix, inherited);
         }
     }
 
@@ -196,8 +239,8 @@ public class ThemePackageParser {
 
     private boolean isSection(Map<String, Object> item) {
         Map<String, Object> attrs = map(item.get("attrs"));
-        String className = firstText(attrs.get("class"), "");
-        return className.contains("mochi-settings-section");
+        String className = firstText(attrs.get("class"));
+        return className != null && className.contains("mochi-settings-section");
     }
 
     private String extractTitle(Map<String, Object> section) {
@@ -207,8 +250,8 @@ public class ThemePackageParser {
             if (child instanceof Map<?, ?> rawChild) {
                 Map<String, Object> childMap = map(rawChild);
                 Map<String, Object> attrs = map(childMap.get("attrs"));
-                String className = firstText(attrs.get("class"), "");
-                if (className.contains("mochi-settings-title")) {
+                String className = firstText(attrs.get("class"));
+                if (className != null && className.contains("mochi-settings-title")) {
                     String text = extractText(childMap.get("children"));
                     if (!text.isBlank()) return text;
                 }
@@ -224,8 +267,8 @@ public class ThemePackageParser {
             if (child instanceof Map<?, ?> rawChild) {
                 Map<String, Object> childMap = map(rawChild);
                 Map<String, Object> attrs = map(childMap.get("attrs"));
-                String className = firstText(attrs.get("class"), "");
-                if (className.contains("mochi-settings-description")) {
+                String className = firstText(attrs.get("class"));
+                if (className != null && className.contains("mochi-settings-description")) {
                     return extractText(childMap.get("children"));
                 }
             }
@@ -267,7 +310,10 @@ public class ThemePackageParser {
             default -> formkit;
         };
         List<ThemeOption> options = readOptions(item.get("options"));
-        Object defaultValue = item.containsKey("value") ? normalizeComplexDefault(type, item.get("value"))
+        Object defaultValue = item.containsKey("value")
+                ? ("json".equals(type)
+                    ? normalizeArrayDefault(item.get("value"), item.get("children"))
+                    : normalizeComplexDefault(type, item.get("value")))
                 : defaultFor(type, options);
         String help = firstText(item.get("help"));
         String placeholder = firstText(item.get("placeholder"));
@@ -332,6 +378,55 @@ public class ThemePackageParser {
             return value;
         }
         return value == null ? "" : value;
+    }
+
+    /**
+     * Halo 的 array/repeater 默认值通常只写了部分字段，但模板会直接读取 item.options.xxx。
+     * 这里把 array 子字段的默认值补进每个条目，避免 widget.options 为 null。
+     */
+    private Object normalizeArrayDefault(Object value, Object children) {
+        if (!(value instanceof List<?> list)) return normalizeComplexDefault("json", value);
+        Map<String, Object> itemDefaults = formDefaults(children);
+        List<Object> result = new ArrayList<>();
+        for (Object entry : list) {
+            if (entry instanceof Map<?, ?> rawEntry && !itemDefaults.isEmpty()) {
+                Map<String, Object> merged = new LinkedHashMap<>(itemDefaults);
+                merged.putAll(map(rawEntry));
+                result.add(merged);
+            } else {
+                result.add(entry);
+            }
+        }
+        return result;
+    }
+
+    private Map<String, Object> formDefaults(Object children) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (!(children instanceof List<?> list)) return result;
+        for (Object child : list) {
+            if (!(child instanceof Map<?, ?> rawChild)) continue;
+            Map<String, Object> item = map(rawChild);
+            String formkit = firstText(item.get("$formkit"));
+            String name = firstText(item.get("name"));
+            if (formkit == null || name == null) continue;
+            if ("group".equals(formkit)) {
+                Map<String, Object> childDefaults = map(item.get("value"));
+                if (childDefaults.isEmpty()) childDefaults = formDefaults(item.get("children"));
+                result.put(name, childDefaults);
+            } else {
+                String type = switch (formkit) {
+                    case "array", "list", "repeater" -> "json";
+                    default -> formkit;
+                };
+                Object defaultValue = item.containsKey("value")
+                        ? ("json".equals(type)
+                            ? normalizeArrayDefault(item.get("value"), item.get("children"))
+                            : normalizeComplexDefault(type, item.get("value")))
+                        : defaultFor(type, readOptions(item.get("options")));
+                result.put(name, defaultValue);
+            }
+        }
+        return result;
     }
 
     private Map<String, Object> loadYaml(String text) {

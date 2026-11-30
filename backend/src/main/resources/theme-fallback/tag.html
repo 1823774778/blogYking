@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="|标签 ${tag.spec.displayName} - ${site.title}|">标签</title>
+  <link rel="stylesheet" href="/theme-runtime/fallback.css" />
+</head>
+<body>
+<header class="fb-header">
+  <div class="fb-header-inner">
+    <a class="fb-brand" href="/" th:text="${site.title}">站点</a>
+    <nav class="fb-nav"><a href="/">首页</a><a href="/tags">全部标签</a></nav>
+  </div>
+</header>
+<main class="fb-main">
+  <p class="fb-kicker">Tag</p>
+  <h1 th:text="|标签：${tag.spec.displayName}|">标签</h1>
+  <p class="fb-notice" th:if="${fallbackMessage != null}" th:text="${fallbackMessage}"></p>
+  <div class="fb-empty" th:if="${posts == null or posts.isEmpty()}">这个标签下还没有文章。</div>
+  <ol class="fb-list" th:if="${posts != null and !posts.isEmpty()}">
+    <li th:each="post : ${posts.items}">
+      <a class="fb-item-title" th:href="${post.status.permalink}" th:text="${post.spec.title}">文章标题</a>
+      <div class="fb-meta" th:text="${#dates.format(post.spec.publishTime, 'yyyy-MM-dd')}">2026-01-01</div>
+    </li>
+  </ol>
+</main>
+<footer class="fb-footer" th:text="|© ${site.title}|">© 站点</footer>
+</body>
+</html>

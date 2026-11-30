@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="${site.title}">站点</title>
+  <link rel="stylesheet" href="/theme-runtime/fallback.css" />
+</head>
+<body>
+<header class="fb-header">
+  <div class="fb-header-inner">
+    <a class="fb-brand" href="/" th:text="${site.title}">站点</a>
+    <nav class="fb-nav">
+      <a href="/archives">归档</a><a href="/tags">标签</a><a href="/categories">分类</a><a href="/links">友链</a>
+    </nav>
+  </div>
+</header>
+<main class="fb-main">
+  <p class="fb-kicker" th:text="${keyword != null and !keyword.isBlank() ? 'Search' : 'Journal'}">Journal</p>
+  <h1 th:text="${keyword != null and !keyword.isBlank() ? '搜索：' + keyword : '最新文章'}">最新文章</h1>
+  <p class="fb-notice" th:if="${fallbackMessage != null}" th:text="${fallbackMessage}"></p>
+  <div class="fb-empty" th:if="${posts == null or posts.isEmpty()}">这里还没有文章。</div>
+  <ol class="fb-list" th:if="${posts != null and !posts.isEmpty()}">
+    <li th:each="post : ${posts.items}">
+      <a class="fb-item-title" th:href="${post.status.permalink}" th:text="${post.spec.title}">文章标题</a>
+      <div class="fb-meta">
+        <span th:text="${#dates.format(post.spec.publishTime, 'yyyy-MM-dd')}">2026-01-01</span>
+        <span th:if="${post.spec.excerpt != null and !post.spec.excerpt.raw.isBlank()}" th:text="| · ${post.spec.excerpt.raw}">摘要</span>
+      </div>
+    </li>
+  </ol>
+  <div class="fb-pagination" th:if="${posts != null and posts.totalPages > 1}">
+    <a th:if="${posts.hasPrevious()}" th:href="${posts.prevUrl}">上一页</a>
+    <span th:text="|第 ${posts.page} / ${posts.totalPages} 页|"></span>
+    <a th:if="${posts.hasNext()}" th:href="${posts.nextUrl}">下一页</a>
+  </div>
+</main>
+<footer class="fb-footer" th:text="|© ${site.title}|">© 站点</footer>
+</body>
+</html>
