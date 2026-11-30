@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title th:text="|初始化 - ${site.title}|">初始化</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f7f5; --card:#fff; --text:#1f2937; --muted:#64748b; --line:#e5e7eb; --brand:#0f766e; --danger:#dc2626; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#0a1411; --card:#10201b; --text:#e5e7eb; --muted:#94a3b8; --line:#20342c; --brand:#2dd4bf; --danger:#f87171; } }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC",sans-serif; }
+    main { width:min(720px,calc(100% - 32px)); margin:48px auto 64px; }
+    .brand { color:var(--text); text-decoration:none; font-weight:700; font-size:18px; display:inline-block; margin-bottom:20px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:clamp(24px,5vw,40px); }
+    .eyebrow { color:var(--brand); font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+    h1 { margin:10px 0 8px; font-size:26px; }
+    .sub { color:var(--muted); font-size:14px; line-height:1.7; margin:0 0 20px; }
+    .field { margin-top:14px; }
+    label { display:block; font-size:14px; margin-bottom:6px; }
+    input, select { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--text); font-size:15px; }
+    input[type="checkbox"] { width:auto; }
+    .check { display:flex; gap:8px; align-items:center; }
+    button { width:100%; margin-top:22px; padding:12px; border:0; border-radius:11px; background:var(--brand); color:#fff; font-size:16px; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:not-allowed; }
+    .error { color:var(--danger); font-size:14px; margin-top:12px; white-space:pre-wrap; }
+    .success { color:var(--brand); font-size:14px; margin-top:12px; }
+    [hidden] { display:none !important; }
+    .footer { margin-top:18px; text-align:center; color:var(--muted); font-size:13px; }
+    a { color:var(--brand); }
+  </style>
+  <script src="/theme-runtime/setup-forms.js" defer></script>
+</head>
+<body>
+<main data-setup-page>
+  <a class="brand" href="/" th:text="${site.title}">站点</a>
+  <section class="card" data-setup-card>
+    <span class="eyebrow">First run · 首次启动</span>
+    <h1>初始化站点</h1>
+    <p class="sub">创建管理员账号，MySQL 与 Redis 按需连接。管理员账号立即生效；数据库与缓存配置写入配置文件。</p>
+
+    <div class="error" data-form-error hidden></div>
+    <div class="success" data-form-success hidden></div>
+
+    <form data-setup-form>
+      <div class="field"><label for="setupUsername">用户名</label><input id="setupUsername" name="username" type="text" autocomplete="username" placeholder="3-20 位字母、数字或下划线" /></div>
+      <div class="field"><label for="setupEmail">邮箱</label><input id="setupEmail" name="email" type="email" autocomplete="email" placeholder="you@example.com" /></div>
+      <div class="field"><label for="setupNickname">昵称（可选）</label><input id="setupNickname" name="nickname" type="text" placeholder="显示在文章和评论里" /></div>
+      <div class="field"><label for="setupPassword">密码</label><input id="setupPassword" name="password" type="password" autocomplete="new-password" placeholder="至少 6 位" /></div>
+      <div class="field"><label for="setupConfirm">确认密码</label><input id="setupConfirm" name="confirm" type="password" autocomplete="new-password" placeholder="再输一次" /></div>
+      <div class="field">
+        <label for="setupDbType">数据库</label>
+        <select id="setupDbType" name="dbType">
+          <option value="h2">H2 文件库（推荐，开箱即用）</option>
+          <option value="mysql">MySQL（需要可用的数据库）</option>
+        </select>
+      </div>
+      <div data-mysql-fields hidden>
+        <div class="field"><label for="setupMysqlHost">MySQL 地址</label><input id="setupMysqlHost" name="mysqlHost" type="text" value="127.0.0.1" /></div>
+        <div class="field"><label for="setupMysqlPort">端口</label><input id="setupMysqlPort" name="mysqlPort" type="number" value="3306" /></div>
+        <div class="field"><label for="setupMysqlDatabase">数据库名</label><input id="setupMysqlDatabase" name="mysqlDatabase" type="text" value="blog" /></div>
+        <div class="field"><label for="setupMysqlUsername">MySQL 用户名</label><input id="setupMysqlUsername" name="mysqlUsername" type="text" value="root" /></div>
+        <div class="field"><label for="setupMysqlPassword">MySQL 密码</label><input id="setupMysqlPassword" name="mysqlPassword" type="password" /></div>
+      </div>
+      <div class="field">
+        <label class="check"><input type="checkbox" name="redisEnabled" /><span>同时连接 Redis（可选）</span></label>
+      </div>
+      <div data-redis-fields hidden>
+        <div class="field"><label for="setupRedisHost">Redis 地址</label><input id="setupRedisHost" name="redisHost" type="text" value="127.0.0.1" /></div>
+        <div class="field"><label for="setupRedisPort">端口</label><input id="setupRedisPort" name="redisPort" type="number" value="6379" /></div>
+        <div class="field"><label for="setupRedisPassword">Redis 密码</label><input id="setupRedisPassword" name="redisPassword" type="password" /></div>
+        <div class="field"><label for="setupRedisDatabase">数据库编号</label><input id="setupRedisDatabase" name="redisDatabase" type="number" value="0" /></div>
+      </div>
+      <button type="submit">完成初始化</button>
+    </form>
+  </section>
+  <p class="footer">已经有账号？<a href="/login">返回登录</a></p>
+</main>
+</body>
+</html>
