@@ -277,14 +277,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 <template>
   <div class="admin-shell" :class="{ 'is-collapsed': collapsed }">
     <header class="admin-topbar">
-      <a href="/" class="admin-brand admin-home-link" title="返回博客首页">
-        <span class="admin-home-arrow" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M15.5 4.5 8 12l7.5 7.5" />
-          </svg>
-        </span>
-        <span class="admin-home-label">返回首页</span>
-      </a>
+      <div class="admin-brand admin-brand-spacer" aria-hidden="true"></div>
 
       <div class="admin-topbar-main">
         <button class="admin-mobile-toggle" type="button" :aria-label="sidebarToggleLabel" :title="sidebarToggleLabel" @click="mobileOpen = !mobileOpen">
@@ -310,6 +303,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
         </nav>
 
         <div class="admin-topbar-tools">
+          <a href="/" class="admin-tool-btn admin-topbar-home" title="返回博客首页" aria-label="返回博客首页">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3.5 10.5 12 3l8.5 7.5" />
+              <path d="M5.5 9.5V21h13V9.5" />
+              <path d="M9.5 21v-6h5v6" />
+            </svg>
+          </a>
           <ThemeMenu />
         </div>
       </div>

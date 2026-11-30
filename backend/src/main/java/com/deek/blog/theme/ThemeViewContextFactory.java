@@ -345,7 +345,7 @@ public class ThemeViewContextFactory {
     private String version() {
         if (appVersion != null && !appVersion.isBlank()) return appVersion;
         String manifest = getClass().getPackage().getImplementationVersion();
-        return manifest == null || manifest.isBlank() ? "1.27.0" : manifest;
+        return manifest == null || manifest.isBlank() ? "1.27.1" : manifest;
     }
 
     private Map<String, Object> primaryMenu() {
