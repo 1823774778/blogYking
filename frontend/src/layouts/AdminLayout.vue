@@ -277,7 +277,20 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 <template>
   <div class="admin-shell" :class="{ 'is-collapsed': collapsed }">
     <header class="admin-topbar">
-      <div class="admin-brand admin-brand-spacer" aria-hidden="true"></div>
+      <div class="admin-brand admin-brand-console">
+        <span class="admin-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="6" height="6" rx="1.4" />
+            <rect x="14" y="4" width="6" height="6" rx="1.4" />
+            <rect x="4" y="14" width="6" height="6" rx="1.4" />
+            <rect x="14" y="14" width="6" height="6" rx="1.4" />
+          </svg>
+        </span>
+        <span class="admin-brand-copy">
+          <strong>{{ isEditor ? (route.name === 'admin-post-edit' ? '编辑文章' : '新建文章') : sectionLabel }}</strong>
+          <small>ADMIN CONSOLE</small>
+        </span>
+      </div>
 
       <div class="admin-topbar-main">
         <button class="admin-mobile-toggle" type="button" :aria-label="sidebarToggleLabel" :title="sidebarToggleLabel" @click="mobileOpen = !mobileOpen">
@@ -285,11 +298,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
             <path d="M4 7h16M4 12h16M4 17h16" />
           </svg>
         </button>
-
-        <div class="admin-topbar-context">
-          <span class="admin-kicker">ADMIN / {{ sectionLabel }}</span>
-          <span class="admin-context-title">{{ isEditor ? (route.name === 'admin-post-edit' ? '编辑文章' : '新建文章') : sectionLabel }}</span>
-        </div>
 
         <nav class="admin-subnav" aria-label="后台页面筛选">
           <button

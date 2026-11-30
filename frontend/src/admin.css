@@ -127,8 +127,8 @@
   overflow: hidden;
 }
 
-.admin-brand-spacer {
-  padding: 0;
+.admin-brand-console .admin-brand-copy strong {
+  font-size: 15px;
 }
 
 .admin-topbar-home {
@@ -615,6 +615,10 @@
 .admin-shell.is-collapsed .admin-brand {
   width: 78px;
   padding: 0 20px;
+}
+
+.admin-shell.is-collapsed .admin-brand-console {
+  padding: 0 16px;
 }
 
 .admin-shell.is-collapsed .admin-brand-copy {
@@ -2813,7 +2817,7 @@
     border-right: 0;
   }
 
-  .admin-brand-spacer {
+  .admin-brand-console {
     display: none;
   }
 
