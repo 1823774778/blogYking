@@ -13,16 +13,7 @@ function manageRedirect(to) {
 }
 
 const routes = [
-  { path: '/', component: () => import('./views/Home.vue'), meta: { title: '首页' } },
-  { path: '/setup', component: () => import('./views/Setup.vue'), meta: { title: '初始化' } },
-  { path: '/about', component: () => import('./views/About.vue'), meta: { title: '关于' } },
-  { path: '/notifications', component: () => import('./views/Notifications.vue'), meta: { title: '通知中心' } },
-  { path: '/post/:id', component: () => import('./views/PostDetail.vue'), meta: { title: '文章' } },
-  { path: '/login', component: () => import('./views/Login.vue'), meta: { title: '登录' } },
-  { path: '/register', component: () => import('./views/Register.vue'), meta: { title: '注册' } },
-  { path: '/forgot-password', component: () => import('./views/ForgotPassword.vue'), meta: { title: '找回密码' } },
-  { path: '/reset-password', component: () => import('./views/ResetPassword.vue'), meta: { title: '重置密码' } },
-  { path: '/profile', component: () => import('./views/Profile.vue'), meta: { title: '个人中心', auth: true } },
+  { path: '/', redirect: '/admin' },
   {
     path: '/admin',
     component: () => import('./layouts/AdminLayout.vue'),
@@ -150,7 +141,7 @@ const routes = [
   { path: '/admin/posts/new', name: 'admin-post-new', component: () => import('./views/AdminEditor.vue'), meta: { title: '新建文章', auth: true, admin: true, permissions: ['system:my-posts', 'system:posts'] } },
   { path: '/admin/posts/:id/edit', name: 'admin-post-edit', component: () => import('./views/AdminEditor.vue'), meta: { title: '编辑文章', auth: true, admin: true, permissions: ['system:my-posts', 'system:posts'] } },
   { path: '/admin/editor/:id?', redirect: (to) => (to.params.id ? `/admin/posts/${to.params.id}/edit` : '/admin/posts/new') },
-  { path: '/:pathMatch(.*)*', component: () => import('./views/NotFound.vue'), meta: { title: '找不到页面' } }
+  { path: '/:pathMatch(.*)*', redirect: '/admin' }
 ]
 
 const router = createRouter({
@@ -161,17 +152,24 @@ const router = createRouter({
   }
 })
 
+function bounceToLogin(fullPath) {
+  window.location.assign(`/login?redirect=${encodeURIComponent(fullPath)}`)
+}
+
 router.beforeEach((to) => {
-  if (state.setupRequired === true && to.path !== '/setup') {
-    return { path: '/setup' }
+  if (!to.path.startsWith('/admin')) {
+    window.location.assign('/')
+    return false
   }
   const authRequired = to.matched.some((record) => record.meta.auth)
   const adminRequired = to.matched.some((record) => record.meta.admin)
   if (authRequired && !state.token) {
-    return { path: '/login', query: { redirect: to.fullPath } }
+    bounceToLogin(to.fullPath)
+    return false
   }
   if (adminRequired && !isAdmin()) {
-    return { path: '/' }
+    window.location.assign('/')
+    return false
   }
   const requiredPermissions = to.matched
     .map((record) => record.meta.permissions)

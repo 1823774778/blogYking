@@ -299,7 +299,7 @@ onMounted(load)
           <div class="theme-meta-block theme-meta-note">
             <span class="theme-meta-kicker">RUNTIME NOTE</span>
             <h2>服务端主题运行时</h2>
-            <p>主题包里的 templates/ 由本站的 Thymeleaf 运行时直接渲染，文章、归档、标签、分类、搜索与主题设置都会注入模板。上面的“主题预览”使用同一套运行时；Vue 后台继续保留，公开前台可通过 <code>APP_PUBLIC_RENDERER=theme</code> 切到主题渲染。</p>
+            <p>主题包里的 templates/ 由本站的 Thymeleaf 运行时直接渲染，文章、归档、标签、分类、搜索与主题设置都会注入模板。上面的“主题预览”使用同一套运行时；Vue 只保留在 /admin 管理后台，公开前台固定由主题渲染。</p>
           </div>
         </div>
       </section>

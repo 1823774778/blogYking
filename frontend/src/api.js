@@ -1,6 +1,5 @@
 import axios from 'axios'
 import { state, clearAuth } from './state'
-import router from './router'
 
 const http = axios.create({
   baseURL: '/api',
@@ -21,10 +20,11 @@ http.interceptors.response.use(
     const status = error.response?.status
     const message = error.response?.data?.message || '网络异常，请稍后再试'
     if (status === 401) {
-      const wasLoggedIn = Boolean(state.user)
+      const wasLoggedIn = Boolean(state.user || state.token)
       clearAuth()
-      if (wasLoggedIn && !router.currentRoute.value.path.startsWith('/login')) {
-        router.push({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
+      if (wasLoggedIn && !window.location.pathname.startsWith('/login')) {
+        const target = window.location.pathname + window.location.search + window.location.hash
+        window.location.assign(`/login?redirect=${encodeURIComponent(target)}`)
       }
     }
     const err = new Error(message)

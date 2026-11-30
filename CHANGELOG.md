@@ -1,5 +1,19 @@
 # 更新日志
 
+## 1.26.0 — 2026-11-30
+
+### 前台移除旧 Vue，Vue 收缩为纯后台
+
+- 删除旧 Vue 前台全部页面：`Home`、`PostDetail`、`About`、`Notifications`、`Login`、`Register`、`ForgotPassword`、`ResetPassword`、`Profile`、`Setup`、`NotFound`。
+- 删除公开前台组件 `NavBar`、`PostCard`、`Pagination`、`CommentSection`、`SiteMusic`，以及旧前台专属的 `covers.js`、`notices.js`、`utils/music.js`、9 张封面图和 `mochi.css`、`editorial.css`。
+- `router.js` 只保留 `/admin/**` 管理后台路由；根路径与未知路径统一跳转 `/admin`，不再注册任何公开前台路由。
+- 后台未登录守卫与 `api.js` 401 处理从 Vue Router 内部跳转改为整页跳转 `/login?redirect=...`，避免落回已删除的 Vue 登录页。
+- 主题登录/自动登录成功后同步写入 `blog_token`、`blog_user` 本地会话，保证嵌入的后台能直接识别登录态；`/logout` 落地页清理同一份本地会话。
+- 后端删除 `APP_PUBLIC_RENDERER` 开关与 `spaIndex()` 回退；`PublicThemeController` 始终接管公开前台，模板异常返回服务端错误页，不再返回 Vue `index.html`。
+- `WebConfig` 只允许 `/admin` 及其子路径回退到 Vue；公开前台未知路径不再落到 Vue 空壳，`GlobalExceptionHandler` 将未匹配公开路径统一转为 404 HTML。
+- 后台退出改为整页回到 `/login?logout` 并清理本地 token，避免退出后仍停留在后台仪表盘。
+- 前端构建产物从全站 Vue 改为后台专用 bundle，旧公开页面 chunk 已从 `static/assets` 清除。
+
 ## 1.25.0 — 2026-11-30
 
 ### 前台全量 Thymeleaf 适配

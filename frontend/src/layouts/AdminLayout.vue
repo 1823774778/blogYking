@@ -266,8 +266,7 @@ async function logout() {
     /* 本地退出仍然生效 */
   }
   clearAuth()
-  toast('已退出登录')
-  router.push('/')
+  window.location.assign('/login?logout')
 }
 
 function closeMobile() {

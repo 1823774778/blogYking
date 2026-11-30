@@ -15,8 +15,6 @@ import com.deek.blog.service.NotificationService;
 import com.deek.blog.service.PostService;
 import com.deek.blog.service.SiteConfigService;
 import com.deek.blog.service.ThemeService;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.core.io.ClassPathResource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
@@ -28,16 +26,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** 只有 app.public-renderer=theme 时才接管前台；默认保留 SPA。 */
+/** 公开前台只由主题模板渲染，Vue 仅保留在 /admin。 */
 @RestController
-@ConditionalOnProperty(name = "app.public-renderer", havingValue = "theme")
 public class PublicThemeController {
 
     private final ThemeService themeService;
@@ -319,16 +314,13 @@ public class PublicThemeController {
             html = htmlRewriter.rewrite(html, theme.getId());
             return ResponseEntity.ok().contentType(new MediaType("text", "html", StandardCharsets.UTF_8)).body(html);
         } catch (Exception e) {
-            // 主题模板个别标签不兼容时回到 Vue 前台，至少不让整站 500。
-            return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(spaIndex());
-        }
-    }
-
-    private String spaIndex() {
-        try (InputStream in = new ClassPathResource("static/index.html").getInputStream()) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            return "<!doctype html><html><body><h1>页面暂时不可用</h1></body></html>";
+            // 前台不再回退 Vue；模板异常返回明确的服务端错误页。
+            return ResponseEntity.status(500)
+                    .contentType(new MediaType("text", "html", StandardCharsets.UTF_8))
+                    .body("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"UTF-8\">"
+                            + "<title>页面暂时不可用</title></head><body>"
+                            + "<h1>页面暂时不可用</h1><p>主题渲染遇到问题，请稍后刷新，或联系站长。</p>"
+                            + "<p><a href=\"/\">返回首页</a></p></body></html>");
         }
     }
 }

@@ -54,10 +54,25 @@
     }
   }
 
+  function persistAuth(data) {
+    if (!data) return;
+    if (data.token) localStorage.setItem('blog_token', data.token);
+    if (data.user) localStorage.setItem('blog_user', JSON.stringify(data.user));
+  }
+
+  function clearLocalAuth() {
+    localStorage.removeItem('blog_token');
+    localStorage.removeItem('blog_user');
+  }
+
   function redirectAfterAuth() {
     const params = new URLSearchParams(location.search);
     const target = params.get('redirect');
     location.href = target && target.startsWith('/') && !target.startsWith('//') ? target : '/';
+  }
+
+  if (page === 'login' && new URLSearchParams(location.search).has('logout')) {
+    clearLocalAuth();
   }
 
   if (page === 'login') {
@@ -74,7 +89,8 @@
       const button = form.querySelector('button[type="submit"]');
       buttonBusy(button, true, '登录中…');
       try {
-        await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ account, password }) });
+        const data = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ account, password }) });
+        persistAuth(data);
         redirectAfterAuth();
       } catch (error) {
         message(error.message);
@@ -204,6 +220,7 @@
           })
         });
         if (result?.token) {
+          persistAuth(result);
           redirectAfterAuth();
           return;
         }

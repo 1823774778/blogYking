@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Locale;
 import java.util.Map;
 
-/** 管理员预览：只渲染主题 HTML，不替换现有 Vue 前台路由。 */
+/** 管理员预览：只渲染主题 HTML；公开前台已固定由主题接管。 */
 @RestController
 public class ThemePreviewController {
 

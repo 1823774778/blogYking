@@ -58,6 +58,10 @@ public class WebConfig implements WebMvcConfigurer {
                                 || resourcePath.contains(".")) {
                             return null;
                         }
+                        // 只有管理后台回退到 Vue；公开前台由 PublicThemeController 接管。
+                        if (!resourcePath.equals("admin") && !resourcePath.startsWith("admin/")) {
+                            return null;
+                        }
                         Resource index = new ClassPathResource("static/index.html");
                         return index.exists() ? index : null;
                     }
