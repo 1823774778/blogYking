@@ -101,6 +101,10 @@ function back() {
   router.push('/admin/themes')
 }
 
+function openPreview() {
+  window.open(`/theme-preview/${route.params.id}/`, '_blank', 'noopener')
+}
+
 function openFront() {
   window.open('/', '_blank', 'noopener')
 }
@@ -160,7 +164,8 @@ onMounted(load)
           <p>v{{ theme.version }} · {{ theme.author }} · {{ theme.license || '未标注协议' }}</p>
         </div>
         <div class="theme-detail-actions">
-          <button class="btn btn-ghost" type="button" @click="openFront">查看前台 ↗</button>
+          <button class="btn btn-ghost" type="button" @click="openPreview">主题预览 ↗</button>
+          <button v-if="theme.active" class="btn btn-ghost" type="button" @click="openFront">查看前台 ↗</button>
           <button v-if="theme.active" class="btn" type="button" :disabled="saving" @click="save">
             {{ saving ? '保存中…' : '保存设置' }}
           </button>
@@ -220,8 +225,8 @@ onMounted(load)
 
           <div class="theme-meta-block theme-meta-note">
             <span class="theme-meta-kicker">RUNTIME NOTE</span>
-            <h2>原生 Vue 适配层</h2>
-            <p>这个站点不是 Halo 服务端。Mochi 的 Thymeleaf 模板不会被直接执行；后台保留主题包元数据、设置表单与预览，前台由本博客的原生 Vue Mochi 适配层渲染，并读取这里的配色与布局设置。</p>
+            <h2>服务端主题运行时</h2>
+            <p>主题包里的 templates/ 由本站的 Thymeleaf 运行时直接渲染，文章、归档、标签、分类、搜索与主题设置都会注入模板。上面的“主题预览”使用同一套运行时；Vue 后台继续保留，公开前台可通过 <code>APP_PUBLIC_RENDERER=theme</code> 切到主题渲染。</p>
           </div>
         </div>
       </section>

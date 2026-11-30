@@ -1,0 +1,11 @@
+.halo-comment-runtime { margin: 28px 0; padding: 22px; border: 1px solid var(--color-border, #e5e7eb); border-radius: 16px; background: var(--color-card, #fff); }
+.halo-comment-runtime .halo-comment-count { margin: 0 0 16px; color: var(--color-muted, #6b7280); font-size: 14px; }
+.halo-comment-list, .halo-comment-children { list-style: none; padding: 0; margin: 0; }
+.halo-comment-item { padding: 14px 0; border-top: 1px solid var(--color-border, #eee); }
+.halo-comment-item:first-child { border-top: 0; }
+.halo-comment-head { display: flex; gap: 12px; align-items: baseline; color: var(--color-muted, #6b7280); font-size: 13px; }
+.halo-comment-head strong { color: var(--color-text, #111827); font-size: 14px; }
+.halo-comment-item p { margin: 8px 0 0; white-space: pre-wrap; line-height: 1.7; }
+.halo-comment-children { margin-left: 20px; }
+.halo-comment-empty, .halo-comment-loading { margin: 0; color: var(--color-muted, #6b7280); }
+.halo-comment-login { display: inline-block; margin-top: 12px; color: var(--color-accent, #2563eb); text-decoration: underline; }

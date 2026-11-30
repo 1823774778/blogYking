@@ -3,6 +3,7 @@ package com.deek.blog.service;
 import com.deek.blog.common.BizException;
 import com.deek.blog.dto.ThemeDtos.ThemeDetail;
 import com.deek.blog.dto.ThemeDtos.ThemeGroup;
+import com.deek.blog.theme.ThemePackageExtractor;
 import com.deek.blog.dto.ThemeDtos.ThemeList;
 import com.deek.blog.dto.ThemeDtos.ThemeSummary;
 import com.deek.blog.entity.BlogTheme;
@@ -48,13 +49,16 @@ public class ThemeService {
 
     private final BlogThemeRepository repository;
     private final ThemePackageParser packageParser;
+    private final ThemePackageExtractor packageExtractor;
     private final StoragePathResolver storagePaths;
     private final ObjectMapper objectMapper;
 
     public ThemeService(BlogThemeRepository repository, ThemePackageParser packageParser,
-                        StoragePathResolver storagePaths, ObjectMapper objectMapper) {
+                        ThemePackageExtractor packageExtractor, StoragePathResolver storagePaths,
+                        ObjectMapper objectMapper) {
         this.repository = repository;
         this.packageParser = packageParser;
+        this.packageExtractor = packageExtractor;
         this.storagePaths = storagePaths;
         this.objectMapper = objectMapper;
     }
@@ -84,7 +88,7 @@ public class ThemeService {
     public ThemeSummary activate(String id) {
         BlogTheme target = require(id);
         if (!target.isRenderable()) {
-            throw new BizException("这个主题包是 Halo 模板主题，当前博客运行时还没有它的模板适配层，暂时不能启用。Mochi 已内置适配。");
+            throw new BizException("这个主题包缺少 templates/index.html，暂时不能启用。请换一个完整的 Halo 主题包。");
         }
         List<BlogTheme> all = repository.findAll();
         for (BlogTheme theme : all) {
@@ -152,9 +156,17 @@ public class ThemeService {
                 Files.write(logo, content.logo);
                 theme.setLogoUrl("/uploads/themes/" + manifest.id() + "/logo." + ext);
             }
+            Path packageZip = dir.resolve("package.zip");
             try (InputStream in = file.getInputStream()) {
-                Files.copy(in, dir.resolve("package.zip"), StandardCopyOption.REPLACE_EXISTING);
+                Files.copy(in, packageZip, StandardCopyOption.REPLACE_EXISTING);
             }
+            try {
+                packageExtractor.extract(packageZip, dir);
+            } catch (BizException e) {
+                // 没有 templates 的主题仍保留为“仅导入”，不阻断主题库管理。
+                log.info("主题 {} 没有可运行模板: {}", manifest.id(), e.getMessage());
+            }
+            theme.setRenderable(packageExtractor.hasTemplates(dir));
 
             theme.setManifestJson(objectMapper.writeValueAsString(manifest.raw()));
             theme.setSettingsSchemaJson(objectMapper.writeValueAsString(settings.groups()));
@@ -243,6 +255,28 @@ public class ThemeService {
                 .orElse(null));
     }
 
+    /** 当前启用的主题。主题运行时用它定位模板目录和设置。 */
+    public BlogTheme activeTheme() {
+        return repository.findFirstByActiveTrue()
+                .orElseGet(() -> repository.findById(BUILTIN_THEME_ID).orElse(null));
+    }
+
+    public BlogTheme theme(String id) {
+        return require(id);
+    }
+
+    public Path themeRoot(BlogTheme theme) {
+        return theme == null || theme.getStoragePath() == null ? null : Path.of(theme.getStoragePath());
+    }
+
+    public Map<String, Object> readSettings(BlogTheme theme) {
+        return theme == null ? new LinkedHashMap<>() : readMap(theme.getSettingsJson());
+    }
+
+    public java.util.List<ThemeGroup> groupsOf(BlogTheme theme) {
+        return theme == null ? java.util.List.of() : readGroups(theme);
+    }
+
     private void ensureBuiltinMochi() throws IOException {
         String manifestText = readResource("theme-presets/theme-mochi/theme.yaml");
         String settingsText = readResource("theme-presets/theme-mochi/settings.yaml");
@@ -255,6 +289,9 @@ public class ThemeService {
         Path logo = dir.resolve("logo.webp");
         copyResource("theme-presets/theme-mochi/preview.jpg", preview);
         copyResource("theme-presets/theme-mochi/logo.webp", logo);
+        Path packageZip = dir.resolve("package.zip");
+        copyResource("theme-presets/theme-mochi/package.zip", packageZip);
+        packageExtractor.extract(packageZip, dir);
 
         BlogTheme theme = repository.findById(BUILTIN_THEME_ID).orElseGet(BlogTheme::new);
         boolean fresh = theme.getId() == null;

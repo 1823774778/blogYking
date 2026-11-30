@@ -1,5 +1,18 @@
 # 更新日志
 
+## 1.23.0 — 2026-11-30
+
+### 服务端主题运行时
+
+- 新增 Thymeleaf 主题运行时：从主题包 `templates/` 直接渲染 Halo 主题，不再只做 Vue 端视觉适配；Spring Boot 后台、Vue 管理端与现有 API 保持原样。
+- 新增安全解压 `ThemePackageExtractor`：只允许 `templates/`、`i18n/`、`assets/`，拒绝路径穿越，限制单文件 20MB、总解压 64MB、4000 个条目，并要求 `templates/index.html`。
+- 新增 `ThemeRuntimeService`、`ThemeMessageSource`、`HaloDialect`、`ThemeViewContextFactory`、`ThemeHtmlRewriter`、`ThemeAssetController`，支持 `halo:footer`、`halo:comment`、`#theme.assets`、`sec:authorize`、主题 i18n 与 Halo 形状的 `theme`/`site`/`post`/`menu` 上下文。
+- 新增 `/theme-preview/{id}` 预览路由，覆盖首页、文章、归档、标签、分类、作者、搜索、关于与自定义页面；后台主题详情页加入「主题预览」入口。
+- 新增 `PublicThemeController`：`APP_PUBLIC_RENDERER=theme` 时由服务端主题接管公开前台，渲染失败回退 Vue `index.html`；默认 `spa` 保持原行为。
+- 内置 Mochi 改为 `theme-presets/theme-mochi/package.zip` 分发，启动时复制并解压；导入任意完整 Halo 主题 zip 均可预览、启用。
+- 新增 CommonMark 服务端 Markdown 渲染与评论只读运行时（`/theme-runtime/comments.js`、`comments.css`）。
+- 实测：Mochi 与 Halo theme-starter 最小主题均可在预览与公开前台渲染；文章、归档、标签、分类、搜索、关于页与主题静态资源返回正常。
+
 ## 1.8.0 — 2026-11-20
 
 ### 技术栈
