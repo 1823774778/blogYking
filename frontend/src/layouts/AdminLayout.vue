@@ -279,12 +279,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
     <header class="admin-topbar">
       <div class="admin-brand admin-brand-console">
         <span class="admin-brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="4" y="4" width="6" height="6" rx="1.4" />
-            <rect x="14" y="4" width="6" height="6" rx="1.4" />
-            <rect x="4" y="14" width="6" height="6" rx="1.4" />
-            <rect x="14" y="14" width="6" height="6" rx="1.4" />
-          </svg>
+          <AdminNavIcon :name="currentSection?.icon || 'dashboard'" />
         </span>
         <span class="admin-brand-copy">
           <strong>{{ isEditor ? (route.name === 'admin-post-edit' ? '编辑文章' : '新建文章') : sectionLabel }}</strong>
