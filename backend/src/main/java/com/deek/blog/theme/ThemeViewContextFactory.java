@@ -187,6 +187,12 @@ public class ThemeViewContextFactory {
     public Map<String, Object> author(BlogTheme theme, Locale locale, String basePath, String name) {
         Map<String, Object> model = base(theme, locale, basePath);
         Map<String, Object> author = contributor(name, siteConfigService.get());
+        author.put("spec", mapOf(
+                "displayName", author.get("displayName"),
+                "bio", author.get("bio"),
+                "avatar", author.get("avatar"),
+                "email", "",
+                "website", ""));
         List<Map<String, Object>> posts = publishedPosts().stream()
                 .filter(post -> name == null || name.equalsIgnoreCase(post.getAuthorName()))
                 .map(this::postView).toList();
@@ -339,7 +345,7 @@ public class ThemeViewContextFactory {
     private String version() {
         if (appVersion != null && !appVersion.isBlank()) return appVersion;
         String manifest = getClass().getPackage().getImplementationVersion();
-        return manifest == null || manifest.isBlank() ? "1.24.0" : manifest;
+        return manifest == null || manifest.isBlank() ? "1.25.0" : manifest;
     }
 
     private Map<String, Object> primaryMenu() {

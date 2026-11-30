@@ -1,5 +1,19 @@
 # 更新日志
 
+## 1.25.0 — 2026-11-30
+
+### 前台全量 Thymeleaf 适配
+
+- 新增登录、注册、找回密码、重置密码、通知中心、个人中心与初始化向导七套 Mochi 主题模板，全部通过 `layout.html` 复用头部、页脚、主题脚本与样式。
+- 登录与注册接入真实接口：邮箱/旧用户名登录、HttpOnly Cookie、图形验证码、邮箱验证码倒计时、邀请码、审核开关、最短密码长度与 `redirect` 回跳。
+- 找回密码与重置密码接入 `/api/auth/forgot-password`、`/api/auth/reset-password`；开发模式直接展示重置链接，重置页校验 `token` 与新密码确认。
+- 通知中心由 `NotificationService.publicPage` 服务端分页渲染，支持全部/公告/系统/版本更新分类、关键词搜索、置顶、NEW 与空状态；页面同步 `blog_notice_seen`，已读后不再显示 NEW。
+- 个人中心支持头像上传、昵称/简介保存、密码修改与收藏/喜欢列表；`/profile`、`/uc` 未登录 302 到登录页，`/logout` 清除 `blog_token` 后回到 `/login?logout`。
+- 新增 `/setup` 主题初始化向导：管理员账号、H2/MySQL、Redis 可选配置，完成后引导登录；初始化状态由 `/api/setup/status` 判断。
+- 修复作者页上下文缺少 `author.spec` 导致的模板渲染回退；`/authors/{name}` 现可正常输出头像、简介与文章列表。
+- 顶部账户菜单新增“通知中心”；新增 `auth.css`、`auth-forms.js`、`profile.js`、`setup-forms.js`。
+- 公开前台页面已全部由主题渲染；`/admin/**` 管理后台、REST API 与 `spa` 回退模式保持不变。
+
 ## 1.24.0 — 2026-11-30
 
 ### 主题内容模型与 Halo 兼容层

@@ -2,16 +2,26 @@ package com.deek.blog.theme;
 
 import com.deek.blog.common.BizException;
 import com.deek.blog.entity.BlogTheme;
+import com.deek.blog.dto.AuthDtos.UserView;
+import com.deek.blog.dto.NotificationDtos.NotificationPageView;
+import com.deek.blog.dto.PostDtos.PostView;
 import com.deek.blog.entity.Post;
 import com.deek.blog.entity.SinglePage;
 import com.deek.blog.repository.PostRepository;
+import com.deek.blog.security.SecurityUtils;
+import com.deek.blog.service.AuthService;
 import com.deek.blog.service.ExtensionService;
+import com.deek.blog.service.NotificationService;
+import com.deek.blog.service.PostService;
+import com.deek.blog.service.SiteConfigService;
 import com.deek.blog.service.ThemeService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -35,16 +46,26 @@ public class PublicThemeController {
     private final ThemeHtmlRewriter htmlRewriter;
     private final PostRepository postRepository;
     private final ExtensionService extensions;
+    private final AuthService authService;
+    private final PostService postService;
+    private final NotificationService notificationService;
+    private final SiteConfigService siteConfigService;
 
     public PublicThemeController(ThemeService themeService, ThemeRuntimeService runtimeService,
                                  ThemeViewContextFactory contextFactory, ThemeHtmlRewriter htmlRewriter,
-                                 PostRepository postRepository, ExtensionService extensions) {
+                                 PostRepository postRepository, ExtensionService extensions,
+                                 AuthService authService, PostService postService,
+                                 NotificationService notificationService, SiteConfigService siteConfigService) {
         this.themeService = themeService;
         this.runtimeService = runtimeService;
         this.contextFactory = contextFactory;
         this.htmlRewriter = htmlRewriter;
         this.postRepository = postRepository;
         this.extensions = extensions;
+        this.authService = authService;
+        this.postService = postService;
+        this.notificationService = notificationService;
+        this.siteConfigService = siteConfigService;
     }
 
     @GetMapping({"/", "/page/{page}"})
@@ -154,6 +175,119 @@ public class PublicThemeController {
         Post post = postRepository.findFirstBySlugAndStatus("about", "PUBLISHED").orElse(null);
         if (post == null) return render("page_about", contextFactory.base(active(), Locale.SIMPLIFIED_CHINESE, ""));
         return render("page_about", contextFactory.singlePage(active(), Locale.SIMPLIFIED_CHINESE, "", post));
+    }
+
+
+    @GetMapping({"/setup", "/setup/"})
+    public ResponseEntity<String> setup() {
+        return render("setup", contextFactory.base(active(), Locale.SIMPLIFIED_CHINESE, ""));
+    }
+
+    @GetMapping({"/login", "/login/"})
+    public ResponseEntity<String> login() {
+        Map<String, Object> model = authModel();
+        model.put("emailFlowEnabled", emailFlowEnabled());
+        return render("login", model);
+    }
+
+    @GetMapping({"/register", "/register/"})
+    public ResponseEntity<String> register() {
+        Map<String, Object> model = authModel();
+        return render("register", model);
+    }
+
+    @GetMapping({"/forgot-password", "/forgot-password/"})
+    public ResponseEntity<String> forgotPassword() {
+        Map<String, Object> model = authModel();
+        model.put("emailFlowEnabled", emailFlowEnabled());
+        return render("forgot-password", model);
+    }
+
+    @GetMapping({"/reset-password", "/reset-password/"})
+    public ResponseEntity<String> resetPassword() {
+        return render("reset-password", authModel());
+    }
+
+    @GetMapping("/notifications")
+    public ResponseEntity<String> notifications(@RequestParam(defaultValue = "1") int page,
+                                                @RequestParam(defaultValue = "all") String type,
+                                                @RequestParam(defaultValue = "") String keyword) {
+        String normalizedType = normalizeNotificationType(type);
+        String normalizedKeyword = keyword == null ? "" : keyword.trim();
+        if (normalizedKeyword.length() > 80) normalizedKeyword = normalizedKeyword.substring(0, 80);
+        NotificationPageView view = notificationService.publicPage(page, 10, normalizedType, normalizedKeyword);
+        Map<String, Object> model = contextFactory.base(active(), Locale.SIMPLIFIED_CHINESE, "");
+        model.put("notifications", view);
+        model.put("notificationType", normalizedType);
+        model.put("notificationKeyword", normalizedKeyword);
+        model.put("totalPages", Math.max(1, (int) Math.ceil(view.total() / 10.0)));
+        return render("notifications", model);
+    }
+
+    @GetMapping({"/profile", "/uc"})
+    public ResponseEntity<String> profile() {
+        Long userId = SecurityUtils.currentUserId();
+        if (userId == null) {
+            return ResponseEntity.status(302).header("Location", "/login?redirect=/profile").body("");
+        }
+        UserView user = authService.me(userId);
+        List<PostView> favorites = postService.myFavorites(userId);
+        List<PostView> likes = postService.myLikes(userId);
+        Map<String, Object> model = contextFactory.base(active(), Locale.SIMPLIFIED_CHINESE, "");
+        model.put("user", user);
+        model.put("favorites", favorites);
+        model.put("likes", likes);
+        return render("profile", model);
+    }
+
+    @GetMapping("/logout")
+    public ResponseEntity<String> logout() {
+        ResponseCookie cookie = ResponseCookie.from("blog_token", "")
+                .httpOnly(true).sameSite("Lax").path("/").maxAge(0).build();
+        return ResponseEntity.status(302)
+                .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .header("Location", "/login?logout")
+                .body("");
+    }
+
+    private Map<String, Object> authModel() {
+        Map<String, Object> model = contextFactory.base(active(), Locale.SIMPLIFIED_CHINESE, "");
+        Map<String, String> config = siteConfigService.get();
+        boolean registrationOpen = !"false".equalsIgnoreCase(config.getOrDefault("registrationEnabled", "true"));
+        boolean needEmailCode = !"false".equalsIgnoreCase(config.getOrDefault("registrationVerifyEmail", "true"));
+        boolean needInvite = "true".equalsIgnoreCase(config.getOrDefault("registrationInviteEnabled", "false"));
+        boolean needApproval = "true".equalsIgnoreCase(config.getOrDefault("registrationApproval", "false"));
+        int minPassword = 6;
+        try {
+            minPassword = Math.min(64, Math.max(6,
+                    Integer.parseInt(config.getOrDefault("registrationMinPasswordLength", "6"))));
+        } catch (NumberFormatException ignored) {
+        }
+        model.put("siteConfig", config);
+        model.put("registrationOpen", registrationOpen);
+        model.put("needEmailCode", needEmailCode);
+        model.put("needInvite", needInvite);
+        model.put("needApproval", needApproval);
+        model.put("minPassword", minPassword);
+        model.put("registrationNotice", config.getOrDefault("registrationNotice", ""));
+        model.put("registrationClosedMessage", config.getOrDefault("registrationClosedMessage",
+                "站长暂时关闭了新用户注册。你仍然可以登录已有账号，或稍后再来看看。"));
+        model.put("registrationSuccessMessage", config.getOrDefault("registrationSuccessMessage", ""));
+        return model;
+    }
+
+    private boolean emailFlowEnabled() {
+        Map<String, String> config = siteConfigService.get();
+        return !"false".equalsIgnoreCase(config.getOrDefault("registrationVerifyEmail", "true"))
+                && !"false".equalsIgnoreCase(config.getOrDefault("passwordResetEnabled", "true"));
+    }
+
+    private String normalizeNotificationType(String type) {
+        String normalized = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
+        return switch (normalized) {
+            case "INFO", "SYSTEM", "UPDATE" -> normalized;
+            default -> "";
+        };
     }
 
     private BlogTheme active() {

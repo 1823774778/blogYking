@@ -57,7 +57,7 @@
 - 主题管理：上传 Halo 2.x 风格 `.zip` 主题包，卡片区分「正在使用」与「未使用」，使用中的主题可进入七个标签页设置
 - 内置 Mochi 主题全站适配：个人 Hero、写作热力图、近期写作、文章阅读、关于页、通知中心、登录注册、个人中心与页脚
 - 七套强调色与深色模式；主题默认明暗只在用户未手动选择外观时生效
-- **服务端主题运行时**：导入的 Halo 主题包由 Thymeleaf 直接渲染 `templates/`，首页、文章、归档、标签、分类、作者、搜索与关于页均有真实输出；后台「主题预览」与公开前台共用同一套上下文
+- **服务端主题运行时**：导入的 Halo 主题包由 Thymeleaf 直接渲染 `templates/`，首页、文章、归档、标签、分类、作者、搜索、关于、瞬间、相册、友链、独立页、留言板、初始化向导、登录、注册、找回/重置密码、通知中心与个人中心均有真实输出；后台「主题预览」与公开前台共用同一套上下文。`/admin/**` 是 Vue 管理后台，不属于前台页面
 - 公开前台默认由当前启用主题的服务端渲染；设置 `APP_PUBLIC_RENDERER=spa` 可退回 Vue 前台，Vue 后台与 `/api` 始终不受影响
 - 内置 Mochi 以 `theme-presets/theme-mochi/package.zip` 分发，启动时解压到 `local-storage/themes/theme-mochi`；任意结构完整的 Halo 主题 zip 均可导入、预览并启用
 - **扩展内容补齐**：瞬间、相册、友链与在线申请、独立页/自定义模板、个人主页、年/月归档、多分类与分类树、留言板都由项目本体提供数据与后台管理，不再依赖主题空数据
@@ -72,7 +72,8 @@
 - 前台皮肤在 `frontend/src/mochi.css`，于 `editorial.css` 之后引入；所有规则限定在 `.public-ui` 下，不影响 `/admin` 后台。
 - 字体：`Plus Jakarta Sans`（`frontend/src/assets/fonts/plus-jakarta-sans.woff2`）与 `JetBrains Mono`；中文回退到系统中无衬线字体。
 - 设计变量：`--mo-bg`、`--mo-panel`、`--mo-soft`、`--mo-grid`、`--mo-line`、`--mo-ink`、`--mo-ink-2`、`--mo-muted`、`--mo-accent`、`--mo-accent-hover`、`--mo-accent-soft`；深色值在 `html[data-theme="dark"]` 下覆盖。
-- 主要页面：`views/Home.vue` 为 Mochi 首页；`views/PostDetail.vue` 接入封面与元信息设置；`App.vue` 渲染页脚品牌与主题页脚字段；通知中心、登录注册、个人中心由 `mochi.css` 中的 `.nt-*`、`.auth-*` 与通用覆盖层统一。
+- 服务端页面：`templates/` 下的 Mochi 模板负责前台；`login.html`、`register.html`、`forgot-password.html`、`reset-password.html`、`notifications.html`、`profile.html`、`setup.html` 复用 `layout.html` 的头部、页脚与主题资源，页面脚本位于 `static/theme-runtime/auth-forms.js`、`profile.js`、`setup-forms.js`。
+- 保留的 Vue 页面：`/admin/**` 管理后台与 REST API；`spa` 模式下仍可退回旧的 Vue 前台。
 - 强调色由 `state.js` 的 `applySiteTheme` 写入 `data-site-theme` 与 CSS 变量；七套预设见 `ACCENT_PRESETS`。
 
 ### ZIP 主题包
@@ -83,7 +84,8 @@
 - 主题与文件存于 `blog_themes` 表与 `local-storage/themes/<id>`；预览地址 `/uploads/themes/<id>/preview.*`。
 - 运行时：`ThemePackageExtractor` 只解压 `templates/`、`i18n/`、`assets/`，拒绝路径穿越；`ThemeRuntimeService` 为每个主题创建独立 `FileTemplateResolver` 与 `SpringTemplateEngine`，`ThemeViewContextFactory` 把站点、文章、归档、标签、分类、菜单、作者与设置翻译成 Halo 形状的上下文。
 - 预览路由：`/theme-preview/{id}/` 及 `/post/{slug}`、`/archives`、`/archives/{year}`、`/archives/{year}/{month}`、`/moments`、`/photos`、`/links`、`/links/apply`、`/pages/{slug}`、`/page_home`、`/page_message`、`/tags`、`/categories`、`/authors/{name}`、`/search?keyword=`、`/about`、`/page/{page}`；后台主题详情页有「主题预览」入口。
-- 公开前台：默认 `app.public-renderer=theme`，由 `PublicThemeController` 接管 `/`、`/post/{identifier}`、`/archives`、`/archives/{year}`、`/archives/{year}/{month}`、`/moments`、`/photos`、`/links`、`/links/apply`、`/pages/{slug}`、`/page_home`、`/page_message`、`/tags`、`/categories`、`/authors/{name}`、`/search`、`/about`；渲染失败自动回退到 Vue 的 `index.html`。
+- 公开前台：默认 `app.public-renderer=theme`，由 `PublicThemeController` 接管 `/`、`/page/{page}`、`/post/{identifier}`、`/archives`、`/archives/{year}`、`/archives/{year}/{month}`、`/moments`、`/photos`、`/links`、`/links/apply`、`/pages/{slug}`、`/p/{slug}`、`/page_home`、`/page_message`、`/tags`、`/tags/{tag}`、`/categories`、`/categories/{category}`、`/authors/{name}`、`/search`、`/about`、`/setup`、`/login`、`/register`、`/forgot-password`、`/reset-password`、`/notifications`、`/profile`、`/uc`、`/logout`；渲染失败自动回退到 Vue 的 `index.html`。
+- 账户与通知：登录/注册/找回/重置由 `auth-forms.js` 对接 `/api/auth/*`；通知中心由服务端分页渲染并同步 `blog_notice_seen` 的 NEW 状态；个人中心支持资料保存、头像上传与收藏/喜欢列表；`/logout` 清除 HttpOnly `blog_token` 后回到登录页。
 - 资源：模板中 `@{/assets/...}` 由 `ThemeHtmlRewriter` 重写为 `/themes/{id}/assets/...`，`ThemeAssetController` 负责按白名单扩展名返回 CSS/JS/图片等静态文件；`#theme.assets(path)` 同样可用。
 - 评论：文章底部评论读取 `/api/posts/{id}/comments`，登录后可直接发表与回复；主题控制中心通过 `/apis/api.halo.run/v1alpha1/comments` 与留言墙接口读取同一批数据。
 - 扩展接口：`/api/extensions/moments|photos|links|pages|messages` 提供公开只读数据，后台 `/api/admin/extensions/**` 提供编辑、审核与删除；友链申请使用 `/links/apply` 图形验证码与表单提交。
