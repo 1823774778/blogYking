@@ -78,7 +78,7 @@
 ### ZIP 主题包
 
 - 入口：`/admin/themes`，权限 `system:settings`；上传只接受 `.zip`，上限 32MB。
-- 解析内容：`theme.yaml` 元数据、`settings.yaml` 的 `spec.forms`、预览图与 Logo；数组字段保存为 JSON 并在模板中还原为 List/Map，附件、图标与选择器字段保留原始类型。
+- 解析内容：`theme.yaml` 元数据、`settings.yaml` 的 `spec.forms`、预览图与 Logo；数组字段保存为 JSON 并在模板中还原为 List/Map；菜单、独立页、用户、分类、标签选择器从真实数据读取候选，附件与图标字段保留原始类型。
 - 文件解压做路径穿越校验；元数据、设置与图片分别限制大小；同 ID 重导入保留已保存设置和启用状态。
 - 主题与文件存于 `blog_themes` 表与 `local-storage/themes/<id>`；预览地址 `/uploads/themes/<id>/preview.*`。
 - 运行时：`ThemePackageExtractor` 只解压 `templates/`、`i18n/`、`assets/`，拒绝路径穿越；`ThemeRuntimeService` 为每个主题创建独立 `FileTemplateResolver` 与 `SpringTemplateEngine`，`ThemeViewContextFactory` 把站点、文章、归档、标签、分类、菜单、作者与设置翻译成 Halo 形状的上下文。
