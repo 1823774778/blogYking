@@ -58,7 +58,7 @@
 - 内置 Mochi 主题全站适配：个人 Hero、写作热力图、近期写作、文章阅读、关于页、通知中心、登录注册、个人中心与页脚
 - 七套强调色与深色模式；主题默认明暗只在用户未手动选择外观时生效
 - **服务端主题运行时**：导入的 Halo 主题包由 Thymeleaf 直接渲染 `templates/`，首页、文章、归档、标签、分类、作者、搜索与关于页均有真实输出；后台「主题预览」与公开前台共用同一套上下文
-- 公开前台默认仍由 Vue 渲染；设置 `APP_PUBLIC_RENDERER=theme` 后切换到当前启用主题的服务端渲染，Vue 后台与 `/api` 不受影响
+- 公开前台默认由当前启用主题的服务端渲染；设置 `APP_PUBLIC_RENDERER=spa` 可退回 Vue 前台，Vue 后台与 `/api` 始终不受影响
 - 内置 Mochi 以 `theme-presets/theme-mochi/package.zip` 分发，启动时解压到 `local-storage/themes/theme-mochi`；任意结构完整的 Halo 主题 zip 均可导入、预览并启用
 - 已知边界：主题签名、Halo 原生 `/apis/...` 接口、主题控制中心/评论 JS 仍按降级处理；服务端 HTML 内容不受影响
 
@@ -81,7 +81,7 @@
 - 主题与文件存于 `blog_themes` 表与 `local-storage/themes/<id>`；预览地址 `/uploads/themes/<id>/preview.*`。
 - 运行时：`ThemePackageExtractor` 只解压 `templates/`、`i18n/`、`assets/`，拒绝路径穿越；`ThemeRuntimeService` 为每个主题创建独立 `FileTemplateResolver` 与 `SpringTemplateEngine`，`ThemeViewContextFactory` 把站点、文章、归档、标签、分类、菜单、作者与设置翻译成 Halo 形状的上下文。
 - 预览路由：`/theme-preview/{id}/` 及 `/post/{slug}`、`/archives`、`/tags`、`/categories`、`/authors/{name}`、`/search?keyword=`、`/about`、`/page/{page}`；后台主题详情页有「主题预览」入口。
-- 公开前台：`app.public-renderer=theme`（环境变量 `APP_PUBLIC_RENDERER=theme`）时由 `PublicThemeController` 接管 `/`、`/post/{identifier}`、`/archives`、`/tags`、`/categories`、`/authors/{name}`、`/search`、`/about`；渲染失败自动回退到 Vue 的 `index.html`。
+- 公开前台：默认 `app.public-renderer=theme`，由 `PublicThemeController` 接管 `/`、`/post/{identifier}`、`/archives`、`/tags`、`/categories`、`/authors/{name}`、`/search`、`/about`；渲染失败自动回退到 Vue 的 `index.html`。
 - 资源：模板中 `@{/assets/...}` 由 `ThemeHtmlRewriter` 重写为 `/themes/{id}/assets/...`，`ThemeAssetController` 负责按白名单扩展名返回 CSS/JS/图片等静态文件；`#theme.assets(path)` 同样可用。
 - 评论：`halo:comment` 生成只读评论容器，前端脚本读取 `/api/posts/{id}/comments` 展示；登录后发评论表单、Halo 原生评论 API 与主题控制中心尚未接入。
 - 安全边界：解压单文件 20MB、总解压 64MB、最多 4000 项；缺少 `templates/index.html` 的主题仍可入库查看，但 `renderable=false`，不能启用。
@@ -305,7 +305,7 @@ app:
 | `MAIL_USERNAME` / `MAIL_PASSWORD` | 空 | SMTP 账号 / 授权码 |
 | `MAIL_SSL` | `true` | 465 端口一般开 SSL |
 | `MAIL_STARTTLS` | `false` | 587 端口改为 `true` 并关闭 SSL |
-| `APP_PUBLIC_RENDERER` | `spa` | 公开前台渲染方式：`spa` 由 Vue 接管，`theme` 由当前启用主题的 Thymeleaf 模板接管 |
+| `APP_PUBLIC_RENDERER` | `theme` | 公开前台渲染方式：`theme` 由当前启用主题的 Thymeleaf 模板接管，`spa` 退回 Vue 前台 |
 | `APP_VERSION` | 空（读 jar 清单） | 兼容旧部署的兜底值；实际版本优先读取当前 jar 的清单与构建信息 |
 | `BUILD_TIME` | 空（显示 `dev`） | 构建时间，打包时注入 |
 | `OTA_ENABLED` | `true` | 是否允许后台本地上传 jar 更新 |

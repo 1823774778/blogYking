@@ -68,7 +68,7 @@ app:
     expire-hours: ${JWT_EXPIRE_HOURS:72}
   site-url: ${SITE_URL:http://localhost:8080}
   # spa：保留现有 Vue 前台；theme：由启用的 Halo 主题接管公开前台。预览路由始终可用。
-  public-renderer: ${APP_PUBLIC_RENDERER:spa}
+  public-renderer: ${APP_PUBLIC_RENDERER:theme}
   # 留空时自动使用当前 jar 同级的 local-storage 目录；也可用 UPLOAD_DIR 显式指定。
   upload-dir: ${UPLOAD_DIR:}
   mail:
