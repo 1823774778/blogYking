@@ -1,10 +1,17 @@
 package com.deek.blog.theme;
 
+import com.deek.blog.dto.ExtensionDtos.CategoryView;
+import com.deek.blog.dto.ExtensionDtos.LinkView;
+import com.deek.blog.dto.ExtensionDtos.MomentView;
+import com.deek.blog.dto.ExtensionDtos.PageView;
+import com.deek.blog.dto.ExtensionDtos.PhotoView;
 import com.deek.blog.dto.ThemeDtos.ThemeField;
 import com.deek.blog.dto.ThemeDtos.ThemeGroup;
 import com.deek.blog.dto.ThemeDtos.ThemeSection;
 import com.deek.blog.entity.BlogTheme;
+import com.deek.blog.entity.Category;
 import com.deek.blog.entity.Post;
+import com.deek.blog.entity.SinglePage;
 import com.deek.blog.entity.User;
 import com.deek.blog.repository.CommentRepository;
 import com.deek.blog.repository.PostRepository;
@@ -13,6 +20,8 @@ import com.deek.blog.service.MarkdownService;
 import com.deek.blog.service.NavigationService;
 import com.deek.blog.service.SiteConfigService;
 import com.deek.blog.service.ThemeService;
+import com.deek.blog.service.ExtensionService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -41,11 +50,15 @@ public class ThemeViewContextFactory {
     private final UserRepository userRepository;
     private final CommentRepository commentRepository;
     private final MarkdownService markdownService;
+    private final ExtensionService extensions;
+
+    @Value("${app.version:}")
+    private String appVersion;
 
     public ThemeViewContextFactory(ThemeService themeService, SiteConfigService siteConfigService,
                                    NavigationService navigationService, PostRepository postRepository,
                                    UserRepository userRepository, CommentRepository commentRepository,
-                                   MarkdownService markdownService) {
+                                   MarkdownService markdownService, ExtensionService extensions) {
         this.themeService = themeService;
         this.siteConfigService = siteConfigService;
         this.navigationService = navigationService;
@@ -53,6 +66,7 @@ public class ThemeViewContextFactory {
         this.userRepository = userRepository;
         this.commentRepository = commentRepository;
         this.markdownService = markdownService;
+        this.extensions = extensions;
     }
 
     public Map<String, Object> base(BlogTheme theme, Locale locale, String basePath) {
@@ -77,7 +91,13 @@ public class ThemeViewContextFactory {
 
         model.put("contributorFinder", contributorFinder(config));
         model.put("siteStatsFinder", siteStatsFinder(posts));
-        model.put("momentFinder", emptyPageFinder());
+        model.put("momentFinder", momentFinder());
+        model.put("links", linkList());
+        model.put("groups", linkGroups());
+        model.put("linkApplicationEnabled", true);
+        model.put("photos", photoPage(1, 40, null));
+        model.put("photoGroups", photoGroups());
+        model.put("photoUrl", photoUrlObject());
         model.put("haloCommentEnabled", !"false".equalsIgnoreCase(config.getOrDefault("commentEnabled", "true")));
         model.put("basePath", basePath == null ? "" : basePath);
         model.put("locale", locale == null ? Locale.SIMPLIFIED_CHINESE : locale);
@@ -103,28 +123,38 @@ public class ThemeViewContextFactory {
     }
 
     public Map<String, Object> archives(BlogTheme theme, Locale locale, String basePath) {
+        return archives(theme, locale, basePath, null, null);
+    }
+
+    public Map<String, Object> archives(BlogTheme theme, Locale locale, String basePath,
+                                        Integer year, Integer month) {
         Map<String, Object> model = base(theme, locale, basePath);
         List<Map<String, Object>> all = publishedPosts().stream().map(this::postView).toList();
         Map<Integer, Map<Integer, List<Map<String, Object>>>> grouped = new LinkedHashMap<>();
         for (Map<String, Object> post : all) {
             Object value = ((Map<?, ?>) post.get("spec")).get("publishTime");
             LocalDateTime time = value instanceof LocalDateTime dt ? dt : LocalDateTime.now();
+            if (year != null && time.getYear() != year) continue;
+            if (month != null && time.getMonthValue() != month) continue;
             grouped.computeIfAbsent(time.getYear(), k -> new LinkedHashMap<>())
                     .computeIfAbsent(time.getMonthValue(), k -> new ArrayList<>())
                     .add(post);
         }
         List<Map<String, Object>> years = new ArrayList<>();
-        grouped.forEach((year, months) -> {
+        grouped.forEach((y, months) -> {
             List<Map<String, Object>> monthItems = new ArrayList<>();
-            months.forEach((month, posts) -> monthItems.add(mapOf(
-                    "month", month,
+            months.forEach((m, posts) -> monthItems.add(mapOf(
+                    "month", m,
+                    "name", m + " 月",
                     "posts", posts
             )));
-            years.add(mapOf("year", year, "months", monthItems));
+            years.add(mapOf("year", y, "months", monthItems));
         });
-        PageResult<Map<String, Object>> page = new PageResult<>(years, 1, 1, all.size(), basePath,
+        PageResult<Map<String, Object>> result = new PageResult<>(years, 1, 1, all.size(), basePath,
                 basePath, 1);
-        model.put("archives", page);
+        model.put("archives", result);
+        model.put("archiveYear", year);
+        model.put("archiveMonth", month);
         return model;
     }
 
@@ -142,8 +172,13 @@ public class ThemeViewContextFactory {
     public Map<String, Object> category(BlogTheme theme, Locale locale, String basePath, String category) {
         Map<String, Object> model = base(theme, locale, basePath);
         List<Map<String, Object>> posts = publishedPosts().stream()
-                .filter(post -> category.equalsIgnoreCase(post.getCategory()))
-                .map(this::postView).toList();
+                .map(this::postView)
+                .filter(post -> {
+                    List<Map<String, Object>> categories = (List<Map<String, Object>>) post.get("categories");
+                    return categories.stream().anyMatch(item -> category.equalsIgnoreCase(
+                            stringValue(((Map<?, ?>) item.get("spec")).get("displayName"))));
+                })
+                .toList();
         model.put("category", categoryView(category, posts.size()));
         model.put("posts", page(posts, 1, 10, basePath, basePath + "/page/"));
         return model;
@@ -179,6 +214,47 @@ public class ThemeViewContextFactory {
         Map<String, Object> model = base(theme, locale, basePath);
         model.put("singlePage", pageView(source));
         model.put("post", postView(source));
+        return model;
+    }
+
+    public Map<String, Object> singlePage(BlogTheme theme, Locale locale, String basePath, SinglePage source) {
+        Map<String, Object> model = base(theme, locale, basePath);
+        model.put("singlePage", pageView(source));
+        model.put("page", pageView(source));
+        return model;
+    }
+
+    public Map<String, Object> moments(BlogTheme theme, Locale locale, String basePath, int page, int size) {
+        Map<String, Object> model = base(theme, locale, basePath);
+        model.put("moments", momentPage(page, size));
+        model.put("title", "瞬间");
+        return model;
+    }
+
+    public Map<String, Object> photos(BlogTheme theme, Locale locale, String basePath,
+                                      int page, int size, String group) {
+        Map<String, Object> model = base(theme, locale, basePath);
+        model.put("photos", photoPage(page, size, group));
+        model.put("groups", photoGroups());
+        model.put("title", "相册");
+        return model;
+    }
+
+    public Map<String, Object> links(BlogTheme theme, Locale locale, String basePath, String group) {
+        Map<String, Object> model = base(theme, locale, basePath);
+        List<Map<String, Object>> flat = linkList();
+        List<Map<String, Object>> groups = linkGroups();
+        if (group != null && !group.isBlank()) {
+            flat = flat.stream().filter(link -> group.equals(
+                            stringValue(((Map<?, ?>) link.get("spec")).get("groupName"))))
+                    .toList();
+            groups = groups.stream().filter(item -> group.equals(stringValue(((Map<?, ?>) item.get("metadata")).get("name"))))
+                    .toList();
+        }
+        model.put("links", flat);
+        model.put("groups", groups);
+        model.put("group", group);
+        model.put("linksTitle", "友链");
         return model;
     }
 
@@ -254,10 +330,16 @@ public class ThemeViewContextFactory {
                 "postCount", posts.size(),
                 "visitCount", visit,
                 "commentCount", comment,
-                "version", "1.23.0",
+                "version", version(),
                 "comment", mapOf("enable", !"false".equalsIgnoreCase(config.getOrDefault("commentEnabled", "true"))),
                 "routes", mapOf("archivesUri", "/archives", "tagsUri", "/tags", "categoriesUri", "/categories")
         );
+    }
+
+    private String version() {
+        if (appVersion != null && !appVersion.isBlank()) return appVersion;
+        String manifest = getClass().getPackage().getImplementationVersion();
+        return manifest == null || manifest.isBlank() ? "1.24.0" : manifest;
     }
 
     private Map<String, Object> primaryMenu() {
@@ -332,11 +414,11 @@ public class ThemeViewContextFactory {
     private Object singlePageFinder() {
         return new Object() {
             public PageResult<Map<String, Object>> list(int page, int size) {
-                List<Map<String, Object>> pages = publishedPosts().stream()
-                        .filter(post -> "about".equals(post.getSlug()))
-                        .map(ThemeViewContextFactory.this::pageView)
-                        .toList();
-                return page(pages, page, size, "", "/page/");
+                var result = extensions.pages(page, size, false);
+                List<Map<String, Object>> pages = result.records().stream()
+                        .map(ThemeViewContextFactory.this::pageView).toList();
+                return new PageResult<>(pages, result.page(), result.size(), result.total(),
+                        null, null, Math.max(1, (int) Math.ceil(result.total() / (double) result.size())));
             }
         };
     }
@@ -370,9 +452,26 @@ public class ThemeViewContextFactory {
 
     private List<Map<String, Object>> categoryList(List<Map<String, Object>> posts) {
         Map<String, Integer> counts = categoryCounts(posts);
+        List<CategoryView> roots = extensions.categoriesTree();
+        if (roots.isEmpty()) {
+            List<Map<String, Object>> categories = new ArrayList<>();
+            counts.forEach((name, count) -> categories.add(categoryView(name, count)));
+            return categories;
+        }
         List<Map<String, Object>> categories = new ArrayList<>();
-        counts.forEach((name, count) -> categories.add(categoryView(name, count)));
+        for (CategoryView root : roots) {
+            categories.add(categoryNode(root, counts));
+        }
         return categories;
+    }
+
+    private Map<String, Object> categoryNode(CategoryView category, Map<String, Integer> counts) {
+        Map<String, Object> item = categoryView(category.name(), counts.getOrDefault(category.name(), 0));
+        List<Map<String, Object>> children = category.children().stream()
+                .map(child -> categoryNode(child, counts)).toList();
+        ((Map<String, Object>) item.get("spec")).put("children", children);
+        item.put("children", children);
+        return item;
     }
 
     private Object contributorFinder(Map<String, String> config) {
@@ -403,12 +502,128 @@ public class ThemeViewContextFactory {
         };
     }
 
-    private Object emptyPageFinder() {
+    private Object momentFinder() {
         return new Object() {
             public PageResult<Map<String, Object>> list(Map<String, Object> query) {
-                return new PageResult<>(List.of(), 1, 10, 0, "", "", 1);
+                int page = intValue(query == null ? null : query.get("page"), 1);
+                int size = intValue(query == null ? null : query.get("size"), 10);
+                return momentPage(page, size);
             }
         };
+    }
+
+    private PageResult<Map<String, Object>> momentPage(int page, int size) {
+        var result = extensions.moments(page, size, false);
+        List<Map<String, Object>> items = result.records().stream().map(this::momentView).toList();
+        return new PageResult<>(items, result.page(), result.size(), result.total(),
+                null, null, Math.max(1, (int) Math.ceil(result.total() / (double) result.size())));
+    }
+
+    private Map<String, Object> momentView(MomentView moment) {
+        List<Map<String, Object>> media = moment.media().stream().map(item -> mapOf(
+                "type", mapOf("name", String.valueOf(item.getOrDefault("type", "PHOTO")).toUpperCase()),
+                "url", item.getOrDefault("url", ""),
+                "cover", item.getOrDefault("cover", "")
+        )).toList();
+        List<String> tags = moment.tags() == null || moment.tags().isBlank() ? List.of()
+                : java.util.Arrays.stream(moment.tags().split(",")).map(String::trim)
+                .filter(s -> !s.isBlank()).toList();
+        return mapOf(
+                "metadata", mapOf("name", "moment-" + moment.id(),
+                        "creationTimestamp", moment.createdAt()),
+                "spec", mapOf(
+                        "content", mapOf(
+                                "html", markdownService.render(moment.content()),
+                                "medium", media
+                        ),
+                        "tags", tags,
+                        "creationTime", moment.createdAt(),
+                        "top", moment.pinned()
+                ),
+                "stats", mapOf("upvote", moment.likeCount(),
+                        "approvedComment", moment.commentCount()),
+                "owner", mapOf(
+                        "displayName", moment.authorName() == null ? "站长" : moment.authorName(),
+                        "avatar", moment.authorAvatar() == null ? "" : moment.authorAvatar()
+                )
+        );
+    }
+
+    private PageResult<Map<String, Object>> photoPage(int page, int size, String group) {
+        var result = extensions.photos(page, size, group);
+        List<Map<String, Object>> items = result.records().stream().map(this::photoView).toList();
+        return new PageResult<>(items, result.page(), result.size(), result.total(),
+                null, null, Math.max(1, (int) Math.ceil(result.total() / (double) result.size())));
+    }
+
+    private Map<String, Object> photoView(PhotoView photo) {
+        return mapOf(
+                "metadata", mapOf("name", "photo-" + photo.id(),
+                        "creationTimestamp", photo.createdAt()),
+                "spec", mapOf(
+                        "displayName", photo.title(),
+                        "description", photo.description() == null ? "" : photo.description(),
+                        "url", photo.url(),
+                        "cover", photo.cover() == null || photo.cover().isBlank() ? photo.url() : photo.cover(),
+                        "tag", photo.groupName() == null ? "" : photo.groupName()
+                )
+        );
+    }
+
+    private List<Map<String, Object>> photoGroups() {
+        return extensions.photoGroups().stream().map(name -> mapOf(
+                "metadata", mapOf("name", name),
+                "spec", mapOf("displayName", name)
+        )).toList();
+    }
+
+    private Object photoUrlObject() {
+        return new Object() {
+            public String list() {
+                return "/photos";
+            }
+
+            public String list(String group) {
+                return "/photos?group=" + uri(group);
+            }
+        };
+    }
+
+    private List<Map<String, Object>> linkList() {
+        return extensions.links(false).stream().map(this::linkView).toList();
+    }
+
+    private List<Map<String, Object>> linkGroups() {
+        Map<String, List<Map<String, Object>>> groups = new LinkedHashMap<>();
+        for (Map<String, Object> link : linkList()) {
+            String group = stringValue(((Map<?, ?>) link.get("spec")).get("groupName"));
+            groups.computeIfAbsent(group == null || group.isBlank() ? "default" : group,
+                    k -> new ArrayList<>()).add(link);
+        }
+        List<Map<String, Object>> result = new ArrayList<>();
+        groups.forEach((name, links) -> result.add(mapOf(
+                "metadata", mapOf("name", name),
+                "spec", mapOf("displayName", name.equals("default") ? "" : name),
+                "links", links
+        )));
+        return result;
+    }
+
+    private Map<String, Object> linkView(LinkView link) {
+        String group = link.groupName() == null || link.groupName().isBlank() ? "default" : link.groupName();
+        return mapOf(
+                "metadata", mapOf("name", "link-" + link.id()),
+                "spec", mapOf(
+                        "displayName", link.name(),
+                        "url", link.url(),
+                        "logo", link.logo() == null ? "" : link.logo(),
+                        "description", link.description() == null ? "" : link.description(),
+                        "email", link.email() == null ? "" : link.email(),
+                        "backlink", link.backlink() == null ? "" : link.backlink(),
+                        "feedUrls", link.feedUrls() == null ? "" : link.feedUrls(),
+                        "groupName", group
+                )
+        );
     }
 
     private Map<String, Object> contributor(String name, Map<String, String> config) {
@@ -441,7 +656,9 @@ public class ThemeViewContextFactory {
         if (excerpt.length() > 180) excerpt = excerpt.substring(0, 180) + "…";
         LocalDateTime publishTime = post.getCreatedAt() == null ? LocalDateTime.now() : post.getCreatedAt();
         List<Map<String, Object>> categories = post.getCategory() == null || post.getCategory().isBlank()
-                ? List.of() : List.of(categoryView(post.getCategory(), 0));
+                ? List.of()
+                : java.util.Arrays.stream(post.getCategory().split(",")).map(String::trim)
+                .filter(s -> !s.isEmpty()).map(name -> categoryView(name, 0)).toList();
         List<Map<String, Object>> tags = post.getTags() == null || post.getTags().isBlank()
                 ? List.of() : java.util.Arrays.stream(post.getTags().split(","))
                 .map(String::trim).filter(s -> !s.isEmpty()).map(name -> tagView(name, 0)).toList();
@@ -496,6 +713,56 @@ public class ThemeViewContextFactory {
         ((Map<String, Object>) page.get("status")).put("permalink", "/" + post.getSlug());
         ((Map<String, Object>) page.get("spec")).put("owner", post.getAuthorName());
         return page;
+    }
+
+    private Map<String, Object> pageView(PageView page) {
+        String owner = siteConfigService.get().getOrDefault("siteName", "站长");
+        return mapOf(
+                "metadata", mapOf("name", "page-" + page.id(),
+                        "creationTimestamp", page.createdAt()),
+                "spec", mapOf(
+                        "title", page.title(),
+                        "slug", page.slug(),
+                        "template", page.template(),
+                        "visible", "PUBLIC",
+                        "owner", owner,
+                        "publishTime", page.createdAt(),
+                        "allowComment", page.allowComment()
+                ),
+                "status", mapOf(
+                        "permalink", "/pages/" + page.slug(),
+                        "excerpt", page.summary() == null ? "" : page.summary()
+                ),
+                "content", mapOf(
+                        "content", markdownService.render(page.content()),
+                        "raw", page.content() == null ? "" : page.content()
+                )
+        );
+    }
+
+    private Map<String, Object> pageView(SinglePage page) {
+        String owner = siteConfigService.get().getOrDefault("siteName", "站长");
+        return mapOf(
+                "metadata", mapOf("name", "page-" + page.getId(),
+                        "creationTimestamp", page.getCreatedAt()),
+                "spec", mapOf(
+                        "title", page.getTitle(),
+                        "slug", page.getSlug(),
+                        "template", page.getTemplate(),
+                        "visible", "PUBLIC",
+                        "owner", owner,
+                        "publishTime", page.getCreatedAt(),
+                        "allowComment", page.isAllowComment()
+                ),
+                "status", mapOf(
+                        "permalink", "/pages/" + page.getSlug(),
+                        "excerpt", page.getSummary() == null ? "" : page.getSummary()
+                ),
+                "content", mapOf(
+                        "content", markdownService.render(page.getContent()),
+                        "raw", page.getContent() == null ? "" : page.getContent()
+                )
+        );
     }
 
     private Map<String, Object> tagView(String name, int count) {

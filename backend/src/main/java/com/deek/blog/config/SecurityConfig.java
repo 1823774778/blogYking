@@ -57,8 +57,10 @@ public class SecurityConfig {
                                 "/api/auth/email-code", "/api/auth/forgot-password", "/api/auth/reset-password",
                                 "/api/meta/**", "/api/system/**", "/api/setup/**", "/api/music/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/posts/**", "/api/comments/**",
-                                "/api/notifications/**", "/api/tags/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/posts/*/ai-overview").permitAll()
+                                "/api/notifications/**", "/api/tags/**", "/api/extensions/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/posts/*/ai-overview",
+                                "/api/extensions/messages").permitAll()
+                        .requestMatchers("/links/apply/**", "/apis/**").permitAll()
                         .requestMatchers("/api/admin/**").hasAuthority("PERM_system:admin")
                         .requestMatchers("/api/**").authenticated()
                         // 其余 GET 请求属于静态资源或前端 history 路由，交还给 SPA 处理

@@ -194,7 +194,7 @@ public class ThemeService {
         if (values != null) {
             for (Map.Entry<String, Object> entry : values.entrySet()) {
                 if (entry.getKey() != null && !entry.getKey().isBlank()) {
-                    merged.put(entry.getKey(), entry.getValue());
+                    merged.put(entry.getKey(), normalizeSettingValue(entry.getValue()));
                 }
             }
         }
@@ -480,6 +480,20 @@ public class ThemeService {
         } catch (Exception e) {
             return List.of();
         }
+    }
+
+    private Object normalizeSettingValue(Object value) {
+        if (!(value instanceof String text)) return value;
+        String trimmed = text.trim();
+        if ((trimmed.startsWith("[") && trimmed.endsWith("]"))
+                || (trimmed.startsWith("{") && trimmed.endsWith("}"))) {
+            try {
+                return objectMapper.readValue(trimmed, Object.class);
+            } catch (Exception ignored) {
+                return value;
+            }
+        }
+        return value;
     }
 
     private Map<String, Object> readMap(String json) {

@@ -9,11 +9,17 @@ public class ThemeHtmlRewriter {
     public String rewrite(String html, String themeId) {
         if (html == null || html.isBlank() || themeId == null || themeId.isBlank()) return html;
         String prefix = "/themes/" + themeId + "/assets/";
-        return html
+        String result = html
                 .replace("\"/assets/", "\"" + prefix)
                 .replace("'/assets/", "'" + prefix)
                 .replace("(/assets/", "(" + prefix)
                 .replace("url(/assets/", "url(" + prefix)
                 .replace("/themes/theme-mochi/assets/", prefix);
+        if (!result.contains("/theme-runtime/search-widget.js") && result.contains("</body>")) {
+            result = result.replace("</body>",
+                    "<script src=\"/theme-runtime/search-widget.js\" defer></script>"
+                            + "<script src=\"/theme-runtime/link-apply.js\" defer></script></body>");
+        }
+        return result;
     }
 }

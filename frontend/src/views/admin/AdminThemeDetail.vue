@@ -13,6 +13,7 @@ const detail = ref(null)
 const groups = ref([])
 const activeTab = ref('details')
 const form = reactive({})
+const selectorOptions = reactive({ menuSelect: [], singlePageSelect: [], userSelect: [], categorySelect: [], tagSelect: [] })
 
 const theme = computed(() => detail.value?.theme || null)
 const tabs = computed(() => [
@@ -31,12 +32,52 @@ async function load() {
     Object.keys(form).forEach((key) => delete form[key])
     Object.assign(form, res.data?.settings || {})
     hydrateDefaults()
+    await loadSelectorOptions()
     if (!tabs.value.some((tab) => tab.key === activeTab.value)) activeTab.value = 'details'
   } catch (e) {
     toast(e.message, 'error')
   } finally {
     loading.value = false
   }
+}
+
+
+async function loadSelectorOptions() {
+  const types = new Set()
+  for (const group of groups.value) {
+    for (const section of group.sections || []) {
+      for (const field of section.fields || []) types.add(field.type)
+    }
+  }
+  selectorOptions.menuSelect = [
+    { label: '主导航', value: 'primary' },
+    { label: '页脚导航', value: 'footer' }
+  ]
+  const jobs = []
+  if (types.has('singlePageSelect')) {
+    jobs.push(http.get('/admin/extensions/pages', { params: { page: 1, size: 100 } }).then((res) => {
+      selectorOptions.singlePageSelect = (res.data?.records || [])
+        .filter((page) => page.status === 'PUBLISHED')
+        .map((page) => ({ label: `${page.title}（/${page.slug}）`, value: `page-${page.id}` }))
+    }).catch(() => { selectorOptions.singlePageSelect = [] }))
+  }
+  if (types.has('userSelect')) {
+    jobs.push(http.get('/admin/users', { params: { page: 1, size: 100 } }).then((res) => {
+      selectorOptions.userSelect = (res.data?.records || [])
+        .map((user) => ({ label: user.nickname || user.username, value: user.nickname || user.username }))
+    }).catch(() => { selectorOptions.userSelect = [] }))
+  }
+  if (types.has('categorySelect')) {
+    jobs.push(http.get('/admin/extensions/categories').then((res) => {
+      selectorOptions.categorySelect = (res.data || []).map((item) => ({ label: item.name, value: item.slug }))
+    }).catch(() => { selectorOptions.categorySelect = [] }))
+  }
+  if (types.has('tagSelect')) {
+    jobs.push(http.get('/admin/tags').then((res) => {
+      selectorOptions.tagSelect = (res.data || []).map((item) => ({ label: item.name, value: item.slug }))
+    }).catch(() => { selectorOptions.tagSelect = [] }))
+  }
+  await Promise.all(jobs)
 }
 
 function hydrateDefaults() {
@@ -93,8 +134,36 @@ function setColor(field, value) {
 }
 
 function fieldWidth(field) {
-  if (['textarea', 'checkbox'].includes(field.type)) return 'wide'
+  if (['textarea', 'checkbox', 'json', 'attachment', 'iconify'].includes(field.type)) return 'wide'
   return ''
+}
+
+function jsonText(value) {
+  if (typeof value === 'string') return value
+  try {
+    return JSON.stringify(value ?? [], null, 2)
+  } catch {
+    return '[]'
+  }
+}
+
+function setJson(field, value) {
+  try {
+    form[field.name] = JSON.parse(value || '[]')
+  } catch {
+    form[field.name] = value
+  }
+}
+
+function hasInvalidJson() {
+  for (const group of groups.value) {
+    for (const section of group.sections || []) {
+      for (const field of section.fields || []) {
+        if (field.type === 'json' && typeof form[field.name] === 'string') return true
+      }
+    }
+  }
+  return false
 }
 
 function back() {
@@ -111,6 +180,10 @@ function openFront() {
 
 async function save() {
   if (!theme.value) return
+  if (hasInvalidJson()) {
+    toast('有 JSON 字段格式不正确，请修正后再保存', 'error')
+    return
+  }
   saving.value = true
   try {
     const payload = {}
@@ -295,6 +368,16 @@ onMounted(load)
                   <option v-for="option in optionsFor(field)" :key="option.value" :value="option.value">{{ option.label }}</option>
                 </select>
 
+                <select
+                  v-else-if="selectorOptions[field.type]?.length"
+                  :id="`tf-${field.name}`"
+                  v-model="form[field.name]"
+                  class="theme-select"
+                >
+                  <option value="">跟随默认</option>
+                  <option v-for="option in selectorOptions[field.type]" :key="option.value" :value="option.value">{{ option.label }}</option>
+                </select>
+
                 <div v-else-if="field.type === 'color'" class="theme-color-row">
                   <input
                     class="theme-color-input"
@@ -311,6 +394,16 @@ onMounted(load)
                     maxlength="7"
                   />
                 </div>
+
+                <textarea
+                  v-else-if="field.type === 'json'"
+                  :id="`tf-${field.name}`"
+                  :value="jsonText(form[field.name])"
+                  class="theme-textarea mono"
+                  rows="7"
+                  placeholder='[{"name":"项目","url":"https://..."}]'
+                  @input="setJson(field, $event.target.value)"
+                ></textarea>
 
                 <textarea
                   v-else-if="field.type === 'textarea'"

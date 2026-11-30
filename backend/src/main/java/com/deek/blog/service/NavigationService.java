@@ -105,6 +105,9 @@ public class NavigationService {
     private List<NavItem> defaults() {
         return List.of(
                 new NavItem("首页", "/", true, false),
+                new NavItem("瞬间", "/moments", true, false),
+                new NavItem("相册", "/photos", true, false),
+                new NavItem("友链", "/links", true, false),
                 new NavItem("关于", "/about", true, false)
         );
     }

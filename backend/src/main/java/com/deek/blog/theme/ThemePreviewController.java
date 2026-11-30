@@ -4,6 +4,7 @@ import com.deek.blog.common.BizException;
 import com.deek.blog.entity.BlogTheme;
 import com.deek.blog.entity.Post;
 import com.deek.blog.repository.PostRepository;
+import com.deek.blog.service.ExtensionService;
 import com.deek.blog.service.ThemeService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,15 +27,17 @@ public class ThemePreviewController {
     private final ThemeViewContextFactory contextFactory;
     private final ThemeHtmlRewriter htmlRewriter;
     private final PostRepository postRepository;
+    private final ExtensionService extensions;
 
     public ThemePreviewController(ThemeService themeService, ThemeRuntimeService runtimeService,
                                   ThemeViewContextFactory contextFactory, ThemeHtmlRewriter htmlRewriter,
-                                  PostRepository postRepository) {
+                                  PostRepository postRepository, ExtensionService extensions) {
         this.themeService = themeService;
         this.runtimeService = runtimeService;
         this.contextFactory = contextFactory;
         this.htmlRewriter = htmlRewriter;
         this.postRepository = postRepository;
+        this.extensions = extensions;
     }
 
     @GetMapping({"/theme-preview/{id}", "/theme-preview/{id}/"})
@@ -96,6 +99,66 @@ public class ThemePreviewController {
                 contextFactory.base(theme(id), Locale.SIMPLIFIED_CHINESE, base(id)));
         return render(id, "page_about",
                 contextFactory.singlePage(theme(id), Locale.SIMPLIFIED_CHINESE, base(id), post));
+    }
+
+    @GetMapping("/theme-preview/{id}/archives/{year}")
+    public ResponseEntity<String> archivesYear(@PathVariable String id, @PathVariable Integer year) {
+        return render(id, "archives", contextFactory.archives(theme(id), Locale.SIMPLIFIED_CHINESE, base(id), year, null));
+    }
+
+    @GetMapping("/theme-preview/{id}/archives/{year}/{month}")
+    public ResponseEntity<String> archivesMonth(@PathVariable String id, @PathVariable Integer year,
+                                                @PathVariable Integer month) {
+        return render(id, "archives", contextFactory.archives(theme(id), Locale.SIMPLIFIED_CHINESE, base(id), year, month));
+    }
+
+    @GetMapping("/theme-preview/{id}/moments")
+    public ResponseEntity<String> moments(@PathVariable String id,
+                                          @RequestParam(defaultValue = "1") int page,
+                                          @RequestParam(defaultValue = "10") int size) {
+        return render(id, "moments", contextFactory.moments(theme(id), Locale.SIMPLIFIED_CHINESE, base(id), page, size));
+    }
+
+    @GetMapping("/theme-preview/{id}/photos")
+    public ResponseEntity<String> photos(@PathVariable String id,
+                                         @RequestParam(defaultValue = "1") int page,
+                                         @RequestParam(defaultValue = "40") int size,
+                                         @RequestParam(required = false) String group) {
+        return render(id, "photos", contextFactory.photos(theme(id), Locale.SIMPLIFIED_CHINESE, base(id), page, size, group));
+    }
+
+    @GetMapping("/theme-preview/{id}/links")
+    public ResponseEntity<String> links(@PathVariable String id, @RequestParam(required = false) String group) {
+        return render(id, "links", contextFactory.links(theme(id), Locale.SIMPLIFIED_CHINESE, base(id), group));
+    }
+
+    @GetMapping("/theme-preview/{id}/links/apply")
+    public ResponseEntity<String> linkApply(@PathVariable String id) {
+        return render(id, "links", contextFactory.links(theme(id), Locale.SIMPLIFIED_CHINESE, base(id), null));
+    }
+
+    @GetMapping("/theme-preview/{id}/pages/{slug}")
+    public ResponseEntity<String> customPage(@PathVariable String id, @PathVariable String slug) {
+        var source = extensions.requirePage(slug);
+        return render(id, source.getTemplate(), contextFactory.singlePage(theme(id), Locale.SIMPLIFIED_CHINESE, base(id), source));
+    }
+
+    @GetMapping("/theme-preview/{id}/page_home")
+    public ResponseEntity<String> pageHome(@PathVariable String id) {
+        var item = extensions.pages(1, 100, false).records().stream()
+                .filter(candidate -> "page_home.html".equals(candidate.template())).findFirst().orElse(null);
+        if (item == null) return render(id, "page_home", contextFactory.base(theme(id), Locale.SIMPLIFIED_CHINESE, base(id)));
+        return render(id, "page_home", contextFactory.singlePage(theme(id), Locale.SIMPLIFIED_CHINESE, base(id),
+                extensions.requirePage(item.slug())));
+    }
+
+    @GetMapping("/theme-preview/{id}/page_message")
+    public ResponseEntity<String> pageMessage(@PathVariable String id) {
+        var item = extensions.pages(1, 100, false).records().stream()
+                .filter(candidate -> "page_message.html".equals(candidate.template())).findFirst().orElse(null);
+        if (item == null) return render(id, "page_message", contextFactory.base(theme(id), Locale.SIMPLIFIED_CHINESE, base(id)));
+        return render(id, "page_message", contextFactory.singlePage(theme(id), Locale.SIMPLIFIED_CHINESE, base(id),
+                extensions.requirePage(item.slug())));
     }
 
     @GetMapping("/theme-preview/{id}/page/{page}/{slug}")

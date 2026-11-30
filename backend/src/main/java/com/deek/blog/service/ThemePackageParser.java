@@ -23,7 +23,6 @@ import java.util.Set;
 @Component
 public class ThemePackageParser {
 
-    private static final Set<String> COMPLEX_TYPES = Set.of("array", "list", "attachment", "iconify");
     private static final Set<String> SELECT_TYPES = Set.of(
             "menuSelect", "singlePageSelect", "userSelect", "categorySelect", "tagSelect");
 
@@ -233,11 +232,15 @@ public class ThemePackageParser {
         String name = firstText(item.get("name"));
         String label = firstText(item.get("label"));
         if (name == null || label == null) return null;
-        if (COMPLEX_TYPES.contains(formkit)) return null;
-
-        String type = SELECT_TYPES.contains(formkit) ? "text" : formkit;
+        String type = switch (formkit) {
+            case "array", "list" -> "json";
+            case "attachment" -> "attachment";
+            case "iconify" -> "iconify";
+            default -> formkit;
+        };
         List<ThemeOption> options = readOptions(item.get("options"));
-        Object defaultValue = item.containsKey("value") ? item.get("value") : defaultFor(type, options);
+        Object defaultValue = item.containsKey("value") ? normalizeComplexDefault(type, item.get("value"))
+                : defaultFor(type, options);
         String help = firstText(item.get("help"));
         String placeholder = firstText(item.get("placeholder"));
         String validation = firstText(item.get("validation"));
@@ -285,11 +288,21 @@ public class ThemePackageParser {
     private Object defaultFor(String type, List<ThemeOption> options) {
         return switch (type) {
             case "switch" -> false;
-            case "checkbox" -> new ArrayList<>();
+            case "checkbox", "json" -> new ArrayList<>();
             case "number" -> null;
-            case "radio", "select" -> options.isEmpty() ? "" : options.get(0).value();
+            case "radio", "select", "menuSelect", "singlePageSelect", "userSelect",
+                    "categorySelect", "tagSelect" -> options.isEmpty() ? "" : options.get(0).value();
             default -> "";
         };
+    }
+
+    private Object normalizeComplexDefault(String type, Object value) {
+        if ("json".equals(type)) {
+            if (value == null) return new ArrayList<>();
+            if (value instanceof List<?> || value instanceof Map<?, ?>) return value;
+            return value;
+        }
+        return value == null ? "" : value;
     }
 
     private Map<String, Object> loadYaml(String text) {

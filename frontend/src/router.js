@@ -105,6 +105,12 @@ const routes = [
       { path: 'roles', name: 'admin-roles', component: () => import('./views/admin/AdminRoles.vue'), meta: { title: '角色权限', permissions: ['system:roles'] } },
       { path: 'site-info', name: 'admin-site-info', component: () => import('./views/admin/AdminSiteInfo.vue'), meta: { title: '站点信息', permissions: ['system:site'] } },
       {
+        path: 'extensions',
+        name: 'admin-extensions',
+        component: () => import('./views/admin/AdminExtensions.vue'),
+        meta: { title: '扩展内容', permissions: ['system:settings'] }
+      },
+      {
         path: 'themes',
         name: 'admin-themes',
         component: () => import('./views/admin/AdminThemes.vue'),

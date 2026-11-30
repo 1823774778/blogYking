@@ -38,11 +38,37 @@ public final class HaloDialect extends AbstractProcessorDialect implements IExpr
         return new IExpressionObjectFactory() {
             @Override
             public Set<String> getAllExpressionObjectNames() {
-                return Set.of("theme");
+                return Set.of("theme", "sets", "annotations");
             }
 
             @Override
             public Object buildObject(IExpressionContext context, String expressionObjectName) {
+                if ("sets".equals(expressionObjectName)) {
+                    return new Object() {
+                        public boolean isEmpty(java.util.Collection<?> value) {
+                            return value == null || value.isEmpty();
+                        }
+
+                        public int size(java.util.Collection<?> value) {
+                            return value == null ? 0 : value.size();
+                        }
+
+                        public boolean contains(java.util.Collection<?> value, Object item) {
+                            return value != null && value.contains(item);
+                        }
+                    };
+                }
+                if ("annotations".equals(expressionObjectName)) {
+                    return new Object() {
+                        public Object get(Object target, String key) {
+                            return null;
+                        }
+
+                        public Object getOrDefault(Object target, String key, Object fallback) {
+                            return fallback;
+                        }
+                    };
+                }
                 if (!"theme".equals(expressionObjectName)) return null;
                 return new Object() {
                     public String assets(String path) {

@@ -3,7 +3,9 @@ package com.deek.blog.theme;
 import com.deek.blog.common.BizException;
 import com.deek.blog.entity.BlogTheme;
 import com.deek.blog.entity.Post;
+import com.deek.blog.entity.SinglePage;
 import com.deek.blog.repository.PostRepository;
+import com.deek.blog.service.ExtensionService;
 import com.deek.blog.service.ThemeService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
@@ -32,15 +34,17 @@ public class PublicThemeController {
     private final ThemeViewContextFactory contextFactory;
     private final ThemeHtmlRewriter htmlRewriter;
     private final PostRepository postRepository;
+    private final ExtensionService extensions;
 
     public PublicThemeController(ThemeService themeService, ThemeRuntimeService runtimeService,
                                  ThemeViewContextFactory contextFactory, ThemeHtmlRewriter htmlRewriter,
-                                 PostRepository postRepository) {
+                                 PostRepository postRepository, ExtensionService extensions) {
         this.themeService = themeService;
         this.runtimeService = runtimeService;
         this.contextFactory = contextFactory;
         this.htmlRewriter = htmlRewriter;
         this.postRepository = postRepository;
+        this.extensions = extensions;
     }
 
     @GetMapping({"/", "/page/{page}"})
@@ -57,6 +61,68 @@ public class PublicThemeController {
     @GetMapping("/archives")
     public ResponseEntity<String> archives() {
         return render("archives", contextFactory.archives(active(), Locale.SIMPLIFIED_CHINESE, ""));
+    }
+
+    @GetMapping("/archives/{year}")
+    public ResponseEntity<String> archivesYear(@PathVariable Integer year) {
+        return render("archives", contextFactory.archives(active(), Locale.SIMPLIFIED_CHINESE, "", year, null));
+    }
+
+    @GetMapping("/archives/{year}/{month}")
+    public ResponseEntity<String> archivesMonth(@PathVariable Integer year, @PathVariable Integer month) {
+        return render("archives", contextFactory.archives(active(), Locale.SIMPLIFIED_CHINESE, "", year, month));
+    }
+
+    @GetMapping("/moments")
+    public ResponseEntity<String> moments(@RequestParam(defaultValue = "1") int page,
+                                          @RequestParam(defaultValue = "10") int size) {
+        return render("moments", contextFactory.moments(active(), Locale.SIMPLIFIED_CHINESE, "", page, size));
+    }
+
+    @GetMapping("/photos")
+    public ResponseEntity<String> photos(@RequestParam(defaultValue = "1") int page,
+                                         @RequestParam(defaultValue = "40") int size,
+                                         @RequestParam(required = false) String group) {
+        return render("photos", contextFactory.photos(active(), Locale.SIMPLIFIED_CHINESE, "", page, size, group));
+    }
+
+    @GetMapping("/links")
+    public ResponseEntity<String> links(@RequestParam(required = false) String group) {
+        return render("links", contextFactory.links(active(), Locale.SIMPLIFIED_CHINESE, "", group));
+    }
+
+    @GetMapping("/links/apply")
+    public ResponseEntity<String> linkApply() {
+        return render("links", contextFactory.links(active(), Locale.SIMPLIFIED_CHINESE, "", null));
+    }
+
+    @GetMapping({"/pages/{slug}", "/p/{slug}"})
+    public ResponseEntity<String> page(@PathVariable String slug) {
+        SinglePage page = extensions.requirePage(slug);
+        return render(page.getTemplate(), contextFactory.singlePage(active(), Locale.SIMPLIFIED_CHINESE, "", page));
+    }
+
+    @GetMapping("/page_home")
+    public ResponseEntity<String> pageHome() {
+        var item = extensions.pages(1, 100, false).records().stream()
+                .filter(candidate -> "page_home.html".equals(candidate.template())).findFirst().orElse(null);
+        if (item == null) return render("page_home", contextFactory.base(active(), Locale.SIMPLIFIED_CHINESE, ""));
+        return render("page_home", contextFactory.singlePage(active(), Locale.SIMPLIFIED_CHINESE, "",
+                extensions.requirePage(item.slug())));
+    }
+
+    @GetMapping("/page_message")
+    public ResponseEntity<String> pageMessage() {
+        var item = extensions.pages(1, 100, false).records().stream()
+                .filter(candidate -> "page_message.html".equals(candidate.template())).findFirst().orElse(null);
+        if (item == null) return render("page_message", contextFactory.base(active(), Locale.SIMPLIFIED_CHINESE, ""));
+        return render("page_message", contextFactory.singlePage(active(), Locale.SIMPLIFIED_CHINESE, "",
+                extensions.requirePage(item.slug())));
+    }
+
+    @GetMapping("/console")
+    public ResponseEntity<Void> console() {
+        return ResponseEntity.status(302).header("Location", "/admin").build();
     }
 
     @GetMapping({"/tags", "/tags/{tag}"})
